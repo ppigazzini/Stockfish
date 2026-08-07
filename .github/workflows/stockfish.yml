@@ -157,6 +157,10 @@ jobs:
     name: MSVC
     needs: [Matrix, CompilerCheck, IWYU]
     uses: ./.github/workflows/msvc.yml
+  PerfBudget:
+    name: Perf budget
+    if: ${{ always() }}
+    uses: ./.github/workflows/perfbudget.yml
   WASMCompilation:
     name: WASM compilation
     needs: [Matrix, CompilerCheck, IWYU]
