@@ -32,6 +32,7 @@
 
 #include "../bitboard.h"
 #include "../evaluate.h"
+#include "../output_sink.h"
 #include "../../platform/misc.h"
 #include "../position.h"
 #include "../types.h"
@@ -40,7 +41,6 @@
 #include "nnue_misc.h"
 #include "nnz_helper.h"
 #include "../hashing.h"
-#include "../../shell/console.h"
 
 // Macro to embed the default efficiently updatable neural network (NNUE) file
 // data in the engine binary (using incbin.h, by Dale Weiler).
@@ -93,14 +93,13 @@ void Network::export_embedded([[maybe_unused]] const std::optional<fs::path>& fi
                      std::streamsize(gEmbeddedNNUESize));
         stream.close();
 
-        sync_cout << (stream ? "Network saved successfully to " + actualFilename.string()
-                             : "Failed to export a net")
-                  << sync_endl;
+        emit_line(stream ? "Network saved successfully to " + actualFilename.string()
+                         : std::string("Failed to export a net"));
         return;
     }
 #endif
 
-    sync_cout << "No embedded network to export" << sync_endl;
+    emit_line("No embedded network to export");
 }
 
 void Network::load(const fs::path& rootDirectory, fs::path evalfilePath, EvalFile& evalFile) {
