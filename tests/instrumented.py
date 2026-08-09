@@ -1,21 +1,19 @@
 import argparse
-import fnmatch
-import os
-import pathlib
 import re
-import subprocess
 import sys
+import subprocess
+import pathlib
+import os
+import fnmatch
 
 from testing import (
     EPD,
+    Stockfish as Engine,
     MiniTestFramework,
     OrderedClassMembers,
-    Syzygy,
     TimeoutException,
     Valgrind,
-)
-from testing import (
-    Stockfish as Engine,
+    Syzygy,
 )
 
 PATH = pathlib.Path(__file__).parent.resolve()
@@ -72,9 +70,7 @@ def postfix_check(output):
 
 
 def Stockfish(*args, expect_failure=False, **kwargs):
-    return Engine(
-        get_prefix(expect_failure), get_path(), *args, expect_failure=expect_failure, **kwargs
-    )
+    return Engine(get_prefix(expect_failure), get_path(), *args, expect_failure=expect_failure, **kwargs)
 
 
 class TestCLI(metaclass=OrderedClassMembers):
@@ -88,56 +84,58 @@ class TestCLI(metaclass=OrderedClassMembers):
         self.stockfish = None
 
     def afterEach(self):
-        assert postfix_check(self.stockfish.get_output())
+        assert postfix_check(self.stockfish.get_output()) == True
         self.stockfish.clear_output()
 
     def test_eval(self):
-        self.stockfish = Stockfish(["eval"], True)
+        self.stockfish = Stockfish("eval".split(" "), True)
         assert self.stockfish.process.returncode == 0
 
     def test_go_nodes_1000(self):
-        self.stockfish = Stockfish(["go", "nodes", "1000"], True)
+        self.stockfish = Stockfish("go nodes 1000".split(" "), True)
         assert self.stockfish.process.returncode == 0
 
     def test_go_depth_10(self):
-        self.stockfish = Stockfish(["go", "depth", "10"], True)
+        self.stockfish = Stockfish("go depth 10".split(" "), True)
         assert self.stockfish.process.returncode == 0
 
     def test_go_perft_4(self):
-        self.stockfish = Stockfish(["go", "perft", "4"], True)
+        self.stockfish = Stockfish("go perft 4".split(" "), True)
         assert self.stockfish.process.returncode == 0
 
     def test_go_movetime_1000(self):
-        self.stockfish = Stockfish(["go", "movetime", "1000"], True)
+        self.stockfish = Stockfish("go movetime 1000".split(" "), True)
         assert self.stockfish.process.returncode == 0
 
     def test_go_wtime_8000_btime_8000_winc_500_binc_500(self):
         self.stockfish = Stockfish(
-            ["go", "wtime", "8000", "btime", "8000", "winc", "500", "binc", "500"],
+            "go wtime 8000 btime 8000 winc 500 binc 500".split(" "),
             True,
         )
         assert self.stockfish.process.returncode == 0
 
     def test_go_wtime_1000_btime_1000_winc_0_binc_0(self):
         self.stockfish = Stockfish(
-            ["go", "wtime", "1000", "btime", "1000", "winc", "0", "binc", "0"],
+            "go wtime 1000 btime 1000 winc 0 binc 0".split(" "),
             True,
         )
         assert self.stockfish.process.returncode == 0
 
     def test_go_wtime_1000_btime_1000_winc_0_binc_0_movestogo_5(self):
         self.stockfish = Stockfish(
-            ["go", "wtime", "1000", "btime", "1000", "winc", "0", "binc", "0", "movestogo", "5"],
+            "go wtime 1000 btime 1000 winc 0 binc 0 movestogo 5".split(" "),
             True,
         )
         assert self.stockfish.process.returncode == 0
 
     def test_go_movetime_200(self):
-        self.stockfish = Stockfish(["go", "movetime", "200"], True)
+        self.stockfish = Stockfish("go movetime 200".split(" "), True)
         assert self.stockfish.process.returncode == 0
 
     def test_go_nodes_20000_searchmoves_e2e4_d2d4(self):
-        self.stockfish = Stockfish(["go", "nodes", "20000", "searchmoves", "e2e4", "d2d4"], True)
+        self.stockfish = Stockfish(
+            "go nodes 20000 searchmoves e2e4 d2d4".split(" "), True
+        )
         assert self.stockfish.process.returncode == 0
 
     def test_bench_128_threads_8_default_depth(self):
@@ -149,25 +147,27 @@ class TestCLI(metaclass=OrderedClassMembers):
 
     def test_bench_128_threads_3_bench_tmp_epd_depth(self):
         self.stockfish = Stockfish(
-            f"bench 128 {get_threads()} 3 {os.path.join(PATH, 'bench_tmp.epd')} depth".split(" "),
+            f"bench 128 {get_threads()} 3 {os.path.join(PATH, 'bench_tmp.epd')} depth".split(
+                " "
+            ),
             True,
         )
         assert self.stockfish.process.returncode == 0
 
     def test_d(self):
-        self.stockfish = Stockfish(["d"], True)
+        self.stockfish = Stockfish("d".split(" "), True)
         assert self.stockfish.process.returncode == 0
 
     def test_compiler(self):
-        self.stockfish = Stockfish(["compiler"], True)
+        self.stockfish = Stockfish("compiler".split(" "), True)
         assert self.stockfish.process.returncode == 0
 
     def test_license(self):
-        self.stockfish = Stockfish(["license"], True)
+        self.stockfish = Stockfish("license".split(" "), True)
         assert self.stockfish.process.returncode == 0
 
     def test_uci(self):
-        self.stockfish = Stockfish(["uci"], True)
+        self.stockfish = Stockfish("uci".split(" "), True)
         assert self.stockfish.process.returncode == 0
 
     def test_export_net_verify_nnue(self):
@@ -200,9 +200,9 @@ class TestCLI(metaclass=OrderedClassMembers):
             print(
                 f"Network file {network} not found, please download the network file over the make command."
             )
-            raise AssertionError()
+            assert False
 
-        diff = subprocess.run(["diff", network, "verify.nnue"])
+        diff = subprocess.run(["diff", network, f"verify.nnue"])
 
         assert diff.returncode == 0
 
@@ -216,7 +216,7 @@ class TestInteractive(metaclass=OrderedClassMembers):
         assert self.stockfish.close() == 0
 
     def afterEach(self):
-        assert postfix_check(self.stockfish.get_output())
+        assert postfix_check(self.stockfish.get_output()) == True
         self.stockfish.clear_output()
 
     def test_startup_output(self):
@@ -262,8 +262,10 @@ class TestInteractive(metaclass=OrderedClassMembers):
         def callback(output):
             regex = r"info depth \d+ seldepth \d+ multipv \d+ score cp -?\d+ nodes \d+ nps \d+ hashfull \d+ tbhits \d+ time \d+ pv"
             if output.startswith("info depth") and not re.match(regex, output):
-                raise AssertionError()
-            return bool(output.startswith("bestmove"))
+                assert False
+            if output.startswith("bestmove"):
+                return True
+            return False
 
         self.stockfish.check_output(callback)
 
@@ -308,7 +310,6 @@ class TestInteractive(metaclass=OrderedClassMembers):
             return False
 
         self.stockfish.check_output(callback)
-
     def test_go_depth_3_with_mismatched_clock(self):
         self.stockfish.send_command("ucinewgame")
         self.stockfish.send_command("position startpos")
@@ -354,7 +355,10 @@ class TestInteractive(metaclass=OrderedClassMembers):
                 # An info line that carries a pv token must end with at least one move.
                 assert re.search(r" pv \S+", output), output
 
-            return output.startswith("bestmove")
+            if output.startswith("bestmove"):
+                return True
+
+            return False
 
         self.stockfish.check_output(check_pv)
         self.stockfish.send_command("setoption name MultiPV value 1")
@@ -399,7 +403,9 @@ class TestInteractive(metaclass=OrderedClassMembers):
 
     def test_fen_position_mate_1(self):
         self.stockfish.send_command("ucinewgame")
-        self.stockfish.send_command("position fen 5K2/8/2qk4/2nPp3/3r4/6B1/B7/3R4 w - e6")
+        self.stockfish.send_command(
+            "position fen 5K2/8/2qk4/2nPp3/3r4/6B1/B7/3R4 w - e6"
+        )
         self.stockfish.send_command("go depth 18")
 
         self.stockfish.expect("* score mate 1 * pv d5e6")
@@ -407,20 +413,26 @@ class TestInteractive(metaclass=OrderedClassMembers):
 
     def test_fen_position_mate_minus_1(self):
         self.stockfish.send_command("ucinewgame")
-        self.stockfish.send_command("position fen 2brrb2/8/p7/Q7/1p1kpPp1/1P1pN1K1/3P4/8 b - -")
+        self.stockfish.send_command(
+            "position fen 2brrb2/8/p7/Q7/1p1kpPp1/1P1pN1K1/3P4/8 b - -"
+        )
         self.stockfish.send_command("go depth 18")
         self.stockfish.expect("* score mate -1 *")
         self.stockfish.starts_with("bestmove")
 
     def test_fen_position_fixed_node(self):
         self.stockfish.send_command("ucinewgame")
-        self.stockfish.send_command("position fen 5K2/8/2P1P1Pk/6pP/3p2P1/1P6/3P4/8 w - - 0 1")
+        self.stockfish.send_command(
+            "position fen 5K2/8/2P1P1Pk/6pP/3p2P1/1P6/3P4/8 w - - 0 1"
+        )
         self.stockfish.send_command("go nodes 500000")
         self.stockfish.starts_with("bestmove")
 
     def test_fen_position_with_mate_go_depth(self):
         self.stockfish.send_command("ucinewgame")
-        self.stockfish.send_command("position fen 8/5R2/2K1P3/4k3/8/b1PPpp1B/5p2/8 w - -")
+        self.stockfish.send_command(
+            "position fen 8/5R2/2K1P3/4k3/8/b1PPpp1B/5p2/8 w - -"
+        )
         self.stockfish.send_command("go depth 18 searchmoves c6d7")
         self.stockfish.expect("* score mate 2 * pv c6d7 * f7f5")
 
@@ -428,7 +440,9 @@ class TestInteractive(metaclass=OrderedClassMembers):
 
     def test_fen_position_with_mate_go_mate(self):
         self.stockfish.send_command("ucinewgame")
-        self.stockfish.send_command("position fen 8/5R2/2K1P3/4k3/8/b1PPpp1B/5p2/8 w - -")
+        self.stockfish.send_command(
+            "position fen 8/5R2/2K1P3/4k3/8/b1PPpp1B/5p2/8 w - -"
+        )
         self.stockfish.send_command("go mate 2 searchmoves c6d7")
         self.stockfish.expect("* score mate 2 * pv c6d7 *")
 
@@ -436,7 +450,9 @@ class TestInteractive(metaclass=OrderedClassMembers):
 
     def test_fen_position_with_mate_go_nodes(self):
         self.stockfish.send_command("ucinewgame")
-        self.stockfish.send_command("position fen 8/5R2/2K1P3/4k3/8/b1PPpp1B/5p2/8 w - -")
+        self.stockfish.send_command(
+            "position fen 8/5R2/2K1P3/4k3/8/b1PPpp1B/5p2/8 w - -"
+        )
         self.stockfish.send_command("go nodes 500000 searchmoves c6d7")
         self.stockfish.expect("* score mate 2 * pv c6d7 * f7f5")
 
@@ -463,7 +479,9 @@ class TestInteractive(metaclass=OrderedClassMembers):
 
     def test_fen_position_with_mate_go_depth_and_searchmoves(self):
         self.stockfish.send_command("ucinewgame")
-        self.stockfish.send_command("position fen 8/5R2/2K1P3/4k3/8/b1PPpp1B/5p2/8 w - -")
+        self.stockfish.send_command(
+            "position fen 8/5R2/2K1P3/4k3/8/b1PPpp1B/5p2/8 w - -"
+        )
         self.stockfish.send_command("go depth 18 searchmoves c6d7")
         self.stockfish.expect("* score mate 2 * pv c6d7 * f7f5")
 
@@ -480,7 +498,9 @@ class TestInteractive(metaclass=OrderedClassMembers):
 
     def test_verify_nnue_network(self):
         current_path = os.path.abspath(os.getcwd())
-        Stockfish(f"export_net {os.path.join(current_path, 'verify.nnue')}".split(" "), True)
+        Stockfish(
+            f"export_net {os.path.join(current_path, 'verify.nnue')}".split(" "), True
+        )
 
         self.stockfish.send_command("setoption name EvalFile value verify.nnue")
         self.stockfish.send_command("position startpos")
@@ -511,7 +531,7 @@ class TestSyzygy(metaclass=OrderedClassMembers):
         assert self.stockfish.close() == 0
 
     def afterEach(self):
-        assert postfix_check(self.stockfish.get_output())
+        assert postfix_check(self.stockfish.get_output()) == True
         self.stockfish.clear_output()
 
     def test_syzygy_setup(self):
@@ -520,7 +540,9 @@ class TestSyzygy(metaclass=OrderedClassMembers):
         self.stockfish.send_command(
             f"setoption name SyzygyPath value {os.path.join(PATH, 'syzygy')}"
         )
-        self.stockfish.expect("info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man).")
+        self.stockfish.expect(
+            "info string Found 35 WDL and 35 DTZ tablebase files (up to 4-man)."
+        )
 
     def test_syzygy_bench(self):
         self.stockfish.send_command("bench 128 1 8 default depth")
@@ -625,16 +647,15 @@ class TestSyzygy(metaclass=OrderedClassMembers):
         b3c3 f4f5 c3b4 d1b3 b4a5 b3f7 a5a4 f7f8 a4b5 f8e7 b5a4 e7f7
         a4b5 f5e5 b5c5 e5f5 c5b4 f5f4 b4b5 f7f6 b5c5 f6c6 c5b4 c6g2
         b4c4 g2b7 c4d4 f4f3 d4c4 b7c7 c4d3 c7f4 d3c3 f3f2 c3b3 f2f3
-    """
+    """.split()
 
     def test_syzygy_long_reversible_history(self):
-        moves = self.LONG_REVERSIBLE_MOVES.split()
-        assert len(moves) > 512
+        assert len(self.LONG_REVERSIBLE_MOVES) > 512
 
         self.stockfish.send_command("ucinewgame")
         self.stockfish.send_command("setoption name Syzygy50MoveRule value false")
         self.stockfish.send_command(
-            f"position fen {self.LONG_REVERSIBLE_FEN} moves {' '.join(moves)}"
+            f"position fen {self.LONG_REVERSIBLE_FEN} moves {' '.join(self.LONG_REVERSIBLE_MOVES)}"
         )
         self.stockfish.send_command("go depth 1")
 
@@ -647,7 +668,6 @@ class TestSyzygy(metaclass=OrderedClassMembers):
         self.stockfish.expect("bestmove *")
         self.stockfish.send_command("setoption name Syzygy50MoveRule value true")
 
-
 class TestCastlingRightsSanitization(metaclass=OrderedClassMembers):
     def beforeAll(self):
         self.stockfish = Stockfish()
@@ -657,7 +677,7 @@ class TestCastlingRightsSanitization(metaclass=OrderedClassMembers):
         assert self.stockfish.close() == 0
 
     def afterEach(self):
-        assert postfix_check(self.stockfish.get_output())
+        assert postfix_check(self.stockfish.get_output()) == True
         self.stockfish.clear_output()
 
     # Invalid white king rank
@@ -684,7 +704,8 @@ class TestCastlingRightsSanitization(metaclass=OrderedClassMembers):
     # Invalid black king file
     def test_position_4(self):
         self.stockfish.send_command("position fen k6r/8/8/8/8/8/8/4K3 w k - 0 1")
-        self.stockfish.send_command("d")
+        self.stockfish.send_command("d");
+
         self.stockfish.expect_for_line_matching("Fen*", "*k6r/8/8/8/8/8/8/4K3 w - - 0 1")
 
     # Invalid white rook placement
@@ -716,11 +737,10 @@ class TestCastlingRightsSanitization(metaclass=OrderedClassMembers):
         self.stockfish.setoption("UCI_Chess960", "true")
         self.stockfish.send_command("position fen r3k3/8/8/8/8/8/8/4K3 w c - 0 1")
         self.stockfish.send_command("d")
-
+        
         self.stockfish.expect_for_line_matching("Fen*", "*r3k3/8/8/8/8/8/8/4K3 w - - 0 1")
 
         self.stockfish.setoption("UCI_Chess960", "false")
-
 
 class TestEnPassantSanitization(metaclass=OrderedClassMembers):
     def beforeAll(self):
@@ -731,18 +751,14 @@ class TestEnPassantSanitization(metaclass=OrderedClassMembers):
         assert self.stockfish.close() == 0
 
     def afterEach(self):
-        assert postfix_check(self.stockfish.get_output())
+        assert postfix_check(self.stockfish.get_output()) == True
         self.stockfish.clear_output()
 
     def test_position_1(self):
-        self.stockfish.send_command(
-            "position fen rnbqkbnr/ppp1p1pp/5p2/3pP3/8/8/PPPP1PPP/RNBQKBNR w kq d6 0 3"
-        )
+        self.stockfish.send_command("position fen rnbqkbnr/ppp1p1pp/5p2/3pP3/8/8/PPPP1PPP/RNBQKBNR w kq d6 0 3")
         self.stockfish.send_command("d")
 
-        self.stockfish.expect_for_line_matching(
-            "Fen*", "*rnbqkbnr/ppp1p1pp/5p2/3pP3/8/8/PPPP1PPP/RNBQKBNR w kq d6 0 3*"
-        )
+        self.stockfish.expect_for_line_matching("Fen*", "*rnbqkbnr/ppp1p1pp/5p2/3pP3/8/8/PPPP1PPP/RNBQKBNR w kq d6 0 3*")
 
     def test_position_2(self):
         self.stockfish.send_command("position fen k7/8/8/1pP5/2K5/8/8/8 w - b6 0 1")
@@ -805,9 +821,7 @@ class TestEnPassantSanitization(metaclass=OrderedClassMembers):
         self.stockfish.expect_for_line_matching("Fen*", "*kb6/8/8/3pP3/5K2/8/8/8 w - d6 0 1*")
 
     def test_position_find_draw(self):
-        self.stockfish.send_command(
-            "position fen q4kb1/3Q2nq/8/r3PpK1/2n5/7q/8/q7 w - f6 0 1 moves d7c8 f8f7 c8d7 f7f8 d7d8 f8f7"
-        )
+        self.stockfish.send_command("position fen q4kb1/3Q2nq/8/r3PpK1/2n5/7q/8/q7 w - f6 0 1 moves d7c8 f8f7 c8d7 f7f8 d7d8 f8f7")
         self.stockfish.send_command("go nodes 10000")
 
         def check_output(output):
@@ -817,13 +831,12 @@ class TestEnPassantSanitization(metaclass=OrderedClassMembers):
         self.stockfish.check_output(check_output)
         self.stockfish.expect("bestmove d8d7*")
 
-
 class TestInvalidFEN(metaclass=OrderedClassMembers):
     def beforeEach(self):
         self.stockfish = None
 
     def afterEach(self):
-        assert postfix_check(self.stockfish.get_output())
+        assert postfix_check(self.stockfish.get_output()) == True
         self.stockfish.clear_output()
 
     def _expect_critical(self, fen):
@@ -864,7 +877,7 @@ class TestInvalidOptions(metaclass=OrderedClassMembers):
         assert self.stockfish.close() == 0
 
     def afterEach(self):
-        assert postfix_check(self.stockfish.get_output())
+        assert postfix_check(self.stockfish.get_output()) == True
         self.stockfish.clear_output()
 
     # Ignore bogus spin values
@@ -893,7 +906,9 @@ class TestInvalidOptions(metaclass=OrderedClassMembers):
         self.stockfish.expect("*NumaPolicy: invalid value '0-', keeping previous config.*")
 
     def test_numa_overflow(self):
-        self.stockfish.send_command("setoption name NumaPolicy value 99999999999999999999999")
+        self.stockfish.send_command(
+            "setoption name NumaPolicy value 99999999999999999999999"
+        )
         self.stockfish.expect("*NumaPolicy: invalid value*keeping previous config.*")
         self.stockfish.send_command("isready")
         self.stockfish.equals("readyok")
@@ -904,15 +919,13 @@ class TestBenchFile(metaclass=OrderedClassMembers):
         self.stockfish = None
 
     def afterEach(self):
-        assert postfix_check(self.stockfish.get_output())
+        assert postfix_check(self.stockfish.get_output()) == True
         self.stockfish.clear_output()
 
     def _bench(self, name, content, expect_failure=False):
         with open(name, "w") as f:
             f.write(content)
-        self.stockfish = Stockfish(
-            f"bench 16 1 4 {name} depth".split(" "), True, expect_failure=expect_failure
-        )
+        self.stockfish = Stockfish(f"bench 16 1 4 {name} depth".split(" "), True, expect_failure=expect_failure)
 
     def test_valid_file(self):
         self._bench("good.epd", "4k3/8/4K3/8/8/8/8/8 w - - 0 1\n")
@@ -930,9 +943,7 @@ class TestBenchFile(metaclass=OrderedClassMembers):
 
     def test_missing_file(self):
         self.stockfish = Stockfish(
-            ["bench", "16", "1", "4", "does_not_exist.epd", "depth"],
-            True,
-            expect_failure=True,
+            "bench 16 1 4 does_not_exist.epd depth".split(" "), True, expect_failure=True
         )
         assert self.stockfish.process.returncode != 0
 
@@ -952,7 +963,9 @@ def parse_args():
         "--sanitizer-thread", action="store_true", help="Run sanitizer-thread testing"
     )
 
-    parser.add_argument("--none", action="store_true", help="Run without any testing options")
+    parser.add_argument(
+        "--none", action="store_true", help="Run without any testing options"
+    )
     parser.add_argument("stockfish_path", type=str, help="Path to Stockfish binary")
 
     return parser.parse_args()
