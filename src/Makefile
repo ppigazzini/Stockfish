@@ -1221,13 +1221,13 @@ objclean:
 	@rm -f stockfish stockfish.exe \
 	  $(foreach ext,cmd cmd.tmp,$(addsuffix .$(ext),.stockfish .stockfish.exe .stockfish.js)) \
 	  $(foreach ext,cmd cmd.tmp,$(addprefix $(TEMP_DIR)/.,$(addsuffix .$(ext),$(OBJS) stockfish stockfish.exe stockfish.js))) \
-	  $(foreach dir,. $(SOURCE_DIRS),$(addprefix $(dir)/,*.o .*.o.cmd .*.o.cmd.tmp))
+	  *.o .*.o.cmd .*.o.cmd.tmp
 
 # clean auxiliary profiling files
 profileclean:
 	@rm -rf profdir
 	@rm -f $(TEMP_DIR)/PGOBENCH.out $(TEMP_DIR)/stockfish.profdata $(call link_scratch,$(TEMP_DIR)/stockfish)
-	@rm -f bench.txt *.gcda *.gcno ./syzygy/*.gcda ./nnue/*.gcda ./nnue/features/*.gcda *.s PGOBENCH.out
+	@rm -f bench.txt *.gcda *.gcno *.s PGOBENCH.out
 	@rm -f stockfish.profdata *.profraw
 	@rm -f stockfish.*args*
 	@rm -f stockfish.*lt*
