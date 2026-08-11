@@ -18,7 +18,6 @@
 
 #include "attacks.h"
 
-#include "../platform/misc.h"
 
 namespace Stockfish::Attacks {
 
