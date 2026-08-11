@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <new>
 #include <type_traits>
@@ -53,6 +54,15 @@ struct Arena {
 
 const Arena& arena();
 void         set_arena(const Arena& a);
+
+// An allocation this layer cannot satisfy is reported and ends the process, the
+// way TranspositionTable::resize already models. There is no continuing past
+// it: ASSERT_ALIGNED is NOT a null check -- it expands to `ptr % alignment == 0`
+// and `0 % n == 0` is true -- so an asserts-enabled build walks into the
+// placement new at address 0 with no assert fired, which is the configuration
+// that was supposed to catch it.
+[[noreturn]] void arena_alloc_failed(usize bytes);
+[[noreturn]] void arena_size_overflow(usize num, usize elementSize);
 
 // Free functions, so a deleter can name one without capturing.
 inline void* arena_alloc(usize bytes) { return arena().alloc(bytes); }
@@ -102,6 +112,8 @@ template<typename T, typename ALLOC_FUNC, typename... Args>
 inline std::enable_if_t<!std::is_array_v<T>, T*> memory_allocator(ALLOC_FUNC alloc_func,
                                                                   Args&&... args) {
     void* raw_memory = alloc_func(sizeof(T));
+    if (raw_memory == nullptr)
+        arena_alloc_failed(sizeof(T));
     ASSERT_ALIGNED(raw_memory, alignof(T));
     return new (raw_memory) T(std::forward<Args>(args)...);
 }
@@ -113,9 +125,17 @@ memory_allocator(ALLOC_FUNC alloc_func, usize num) {
 
     constexpr usize array_offset = array_header_size<ElementType>;
 
+    // The byte count is computed before it is asked for, so it must be computed
+    // in a type that holds it: `num * sizeof(ElementType)` wraps, and a wrapped
+    // total buys a few bytes that the element loop below then writes past.
+    if (num > (std::numeric_limits<usize>::max() - array_offset) / sizeof(ElementType))
+        arena_size_overflow(num, sizeof(ElementType));
+
     // ensure size is not 0
     const usize bytes = std::max(array_offset + num * sizeof(ElementType), alignof(ElementType));
     char*       raw_memory = reinterpret_cast<char*>(alloc_func(bytes));
+    if (raw_memory == nullptr)
+        arena_alloc_failed(bytes);
     ASSERT_ALIGNED(raw_memory, alignof(T));
 
     if constexpr (!std::is_trivially_destructible_v<ElementType>)
