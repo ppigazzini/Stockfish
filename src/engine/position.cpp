@@ -33,7 +33,6 @@
 
 #include "bitboard.h"
 #include "history.h"
-#include "../platform/misc.h"
 #include "movegen.h"
 #include "zobrist.h"
 #include "basetypes.h"
