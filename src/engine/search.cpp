@@ -322,7 +322,7 @@ void Search::Worker::start_searching() {
         // Wait for "stop" or "ponderhit" in ponder and infinite mode (see below)
         while (!stopFlag.load() && (main_manager()->ponder || limits.infinite))
         {}
-        main_manager()->updates.onBestmove(move_to_uci(Move::none()), "");
+        main_manager()->updates.onBestmove({move_to_uci(Move::none()), ""});
         return;
     }
 
@@ -387,7 +387,7 @@ void Search::Worker::start_searching() {
         ponder = move_to_uci(bestThread->rootMoves[0].pv[1], rootPos.is_chess960());
 
     auto bestmove = move_to_uci(bestThread->rootMoves[0].pv[0], rootPos.is_chess960());
-    main_manager()->updates.onBestmove(bestmove, ponder);
+    main_manager()->updates.onBestmove({bestmove, ponder});
 }
 
 // Main iterative deepening loop. It calls search() repeatedly with increasing
