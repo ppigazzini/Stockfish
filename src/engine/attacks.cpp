@@ -39,11 +39,17 @@ alignas(64) extern constexpr DualMagicTable DualMagics = [] {
     DualMagicTable table{};
     // The ray masks exclude the origin, so hyperbola subtracts square rather than 2 * square.
     for (Square s = SQ_A1; s <= SQ_H8; ++s)
+#ifdef USE_GFNI_RANK
+        table[s] = {line_mask(s, NORTH_EAST, SOUTH_WEST), file_bb(s) ^ s,
+                    line_mask(s, NORTH_WEST, SOUTH_EAST), rank_bb(s) ^ s};
+#else
         table[s] = {line_mask(s, NORTH_EAST, SOUTH_WEST), line_mask(s, NORTH_WEST, SOUTH_EAST),
                     file_bb(s) ^ s, square_bb(s)};
+#endif
     return table;
 }();
 
+#ifndef USE_GFNI_RANK
 alignas(64) extern constexpr RankAttackTable RankAttacks = [] {
     RankAttackTable table{};
     for (int occ6 = 0; occ6 < 64; ++occ6)
@@ -51,6 +57,7 @@ alignas(64) extern constexpr RankAttackTable RankAttacks = [] {
             table[occ6][file] = u8(sliding_attack(ROOK, Square(file), occ6 << 1));
     return table;
 }();
+#endif
 
 alignas(64) extern constexpr SquarePairBB LineBB = []() {
     SquarePairBB t{};
