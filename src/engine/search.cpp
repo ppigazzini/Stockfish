@@ -2405,8 +2405,8 @@ void update_continuation_histories(Stack* ss, Piece pc, Square to, int bonus) {
       {{1, 511}, {2, 345}, {3, 151}, {4, 257}, {6, 203}}};
 
     // Multipliers for positive history consistency
-    constexpr int CMHCMultipliers[] = {95, 98, 113, 108, 123, 119};
-    int           positiveCount     = 0;
+    static constexpr int CMHCMultipliers[] = {95, 98, 113, 108, 123, 119};
+    int                  positiveCount     = 0;
 
     for (const auto [i, weight] : conthist_bonuses)
     {
