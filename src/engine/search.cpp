@@ -2000,12 +2000,15 @@ moves_loop:  // When in check, search starts here
         const int scaledBonus = std::min(148 * depth - 83, 1217) * bonusScale;
 
         update_continuation_histories(ss - 1, pos.piece_on(prevSq), prevSq,
-                                      scaledBonus * 286 / 16384);
+                                      (scaledBonus * 286) >> 14);
 
-        mainHistory[~us][((ss - 1)->currentMove).raw()] << scaledBonus * 212 / 32768;
+        mainHistory[~us][((ss - 1)->currentMove).raw()] << ((scaledBonus * 212) >> 15);
 
         if (type_of(pos.piece_on(prevSq)) != PAWN && ((ss - 1)->currentMove).type_of() != PROMOTION)
-            sharedHistory.pawn_entry(pos)[pos.piece_on(prevSq)][prevSq] << scaledBonus * 329 / 8192;
+        {
+            const int pawnBonus = (scaledBonus * 329) >> 13;
+            sharedHistory.pawn_entry(pos)[pos.piece_on(prevSq)][prevSq] << pawnBonus;
+        }
     }
 
     // Bonus for the prior capture that caused the fail low
@@ -2373,7 +2376,17 @@ void update_all_stats(const Position& pos,
 
     int bonus = std::min(133 * depth - 85, 1379) + 378 * (bestMove == ttMove)
               + 38 * (ss - 1)->statScore / 1024;
-    int malus = std::min(968 * depth - 235, 2244);
+    // depth is at least 1 for the whole of search(): it hands depth <= 0 to
+    // qsearch() before anything else and asserts 0 < depth, and every decrement
+    // in the body is guarded -- by `depth >= 2`, `depth >= 6`, or `depth > 3`
+    // before a `depth -= 3`. So this is at least 733 and the shifts below ARE
+    // the divisions they replace: a non-negative dividend makes `/ 1024` and
+    // `>> 10` the same value, and the sign fix gcc emits without knowing it --
+    // `lea 0x3ff(%r); test; cmovns; sar` -- three instructions it does not need.
+    // The negated forms are spelled as the negation of a shift because
+    // -(x) / 1024 == -(x / 1024) exactly when x is non-negative, which is what
+    // makes moving the sign outside legal.
+    const int malus = std::min(968 * depth - 235, 2244);
 
     // Important: don't remove the cast to a 64-bit number else the multiplication
     // can overflow on 32-bit platforms which would change the bench signature
@@ -2384,10 +2397,10 @@ void update_all_stats(const Position& pos,
         update_quiet_histories(pos, ss, workerThread, bestMove, bonus * 903 / 1024);
 
         // Decrease stats for all non-best quiet moves
-        int actualMalus = malus * 1168 / 1024;
+        int actualMalus = (malus * 1168) >> 10;
         for (Move move : quietsSearched)
         {
-            actualMalus = actualMalus * 922 / 1024;
+            actualMalus = (actualMalus * 922) >> 10;
             update_quiet_histories(pos, ss, workerThread, move, -actualMalus);
         }
     }
@@ -2400,11 +2413,11 @@ void update_all_stats(const Position& pos,
     // Extra penalty for a quiet early move that was not a TT move in
     // previous ply when it gets refuted.
     if ((ss - 1)->moveCount == 1 + (ss - 1)->ttHit && !pos.captured_piece())
-        update_continuation_histories(ss - 1, pos.piece_on(prevSq), prevSq, -malus * 704 / 1024);
+        update_continuation_histories(ss - 1, pos.piece_on(prevSq), prevSq, -(malus * 704 >> 10));
 
     // Decrease stats for all non-best capture moves
     for (const Move move : capturesSearched)
-        capture_entry(captureHistory, pos, move, threats) << -malus * 1380 / 1024;
+        capture_entry(captureHistory, pos, move, threats) << -((malus * 1380) >> 10);
 }
 
 
