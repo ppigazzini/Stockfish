@@ -79,6 +79,21 @@ alignas(64) extern constexpr SquarePairBB BetweenBB = []() {
     return t;
 }();
 
+// s2 is in between_bb(s1, s2) for EVERY ordered pair, aligned or not: the `| s2`
+// above sits outside the line mask. Position::has_repeated() is the consumer
+// that depends on it, in another file: it reads `between_bb(s1, s2) ^ s2` and
+// needs that to be a set REMOVAL. Confined to aligned pairs -- which reads like
+// a tidy-up, the endpoint being meaningless for a non-aligned pair -- the same
+// `^` starts ADDING s2 to a mask it then tests against pieces(), and
+// repetitions along unobstructed lines stop being found.
+static_assert([] {
+    for (Square s1 = SQ_A1; s1 <= SQ_H8; ++s1)
+        for (Square s2 = SQ_A1; s2 <= SQ_H8; ++s2)
+            if (!(BetweenBB[s1][s2] & s2))
+                return false;
+    return true;
+}(), "has_repeated() needs s2 in between_bb(s1, s2) for every pair");
+
 alignas(64) extern constexpr SquarePairBB inverse_RayPassBB = []() {
     SquarePairBB t{};
     for (Square s1 = SQ_A1; s1 <= SQ_H8; ++s1)
