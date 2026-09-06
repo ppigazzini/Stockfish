@@ -1487,6 +1487,7 @@ clang-profile-use icx-profile-use: | $(patsubst %/,%,$(scratch_prefix))
 clang-profile-make:
 	$(MAKE) ARCH=$(ARCH) COMP=$(COMP) \
 	EXTRACXXFLAGS='-fprofile-generate ' \
+	EXTRACXXFLAGS+=$(EXTRAPROFILEFLAGS) \
 	EXTRALDFLAGS=' -fprofile-generate' \
 	all
 
@@ -1494,6 +1495,7 @@ clang-profile-use:
 	$(XCRUN) $(LLVM_PROFDATA) merge -output="$(scratch_prefix)stockfish.profdata" *.profraw
 	$(MAKE) ARCH=$(ARCH) COMP=$(COMP) \
 	EXTRACXXFLAGS='-fprofile-use=$(scratch_prefix)stockfish.profdata' \
+	EXTRACXXFLAGS+=$(EXTRAPROFILEFLAGS) \
 	EXTRALDFLAGS='-fprofile-use ' \
 	all
 
@@ -1515,6 +1517,7 @@ gcc-profile-use:
 icx-profile-make:
 	$(MAKE) ARCH=$(ARCH) COMP=$(COMP) \
 	EXTRACXXFLAGS='-fprofile-instr-generate ' \
+	EXTRACXXFLAGS+=$(EXTRAPROFILEFLAGS) \
 	EXTRALDFLAGS=' -fprofile-instr-generate' \
 	all
 
@@ -1522,6 +1525,7 @@ icx-profile-use:
 	$(XCRUN) $(LLVM_PROFDATA) merge -output="$(scratch_prefix)stockfish.profdata" *.profraw
 	$(MAKE) ARCH=$(ARCH) COMP=$(COMP) \
 	EXTRACXXFLAGS='-fprofile-instr-use=$(scratch_prefix)stockfish.profdata' \
+	EXTRACXXFLAGS+=$(EXTRAPROFILEFLAGS) \
 	EXTRALDFLAGS='-fprofile-use ' \
 	all
 
