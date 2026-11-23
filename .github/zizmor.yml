@@ -2,6 +2,13 @@
 # ignored per FILE, not per line, because a line number moves with every edit
 # above it; each file named here has exactly one occurrence of its rule.
 rules:
+  # rerun.yml runs on workflow_run so it can re-run a Refish run's unacquired
+  # jobs. It checks out nothing and runs no code from that run: it reads job
+  # conclusions and annotations through the API, and its only write is the
+  # re-run request its `actions: write` grant exists for.
+  dangerous-triggers:
+    ignore:
+      - rerun.yml
   # softprops/action-gh-release in upstream's release plumbing. Both steps run
   # only on official-stockfish/Stockfish (`github.repository ==` guards), so a
   # rewrite onto the gh CLI could not be exercised by any run on this fork.

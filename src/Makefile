@@ -1672,9 +1672,10 @@ slice_inputs = $(MAKEOVERRIDES) \
 	$(call shell_quote,$(RUN_PREFIX))
 
 ifeq ($(TARGET_KERNEL),Darwin)
-# Rename the initializer section
+# Rename the initializer section, and retype it to plain data so dyld does not run it
   slice_postprocess = ld -r -rename_section __DATA __mod_init_func __DATA $(call arch-mac-section,$*) $@ -o $@.tmp && \
-                      mv $@.tmp $@
+                      mv $@.tmp $@ && \
+                      "$(SHELL)" universal/retype_init_section.sh $@ $(call arch-mac-section,$*)
 else
 # Drop COMDAT groups; clang LTO leaves them around internalized LOCAL
 # template instantiations which causes problems at the final link
