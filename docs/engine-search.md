@@ -264,7 +264,9 @@ Both have a body per tier. Under `USE_AVX512` the first sixteen moves to be sort
 `MoveSorter`, a register-resident insertion sort, and a scalar insertion finishes the rest;
 `sort_quiets` there tests the limit eight moves to a compare. Under `USE_AVX2` there is no sorter,
 and `sort_quiets` tests the limit four moves to a compare and inserts each move that passes. Below
-AVX2, `sort_all` is the scalar insertion and `sort_quiets` is `partial_insertion_sort`. **Every
+AVX2, `sort_all` is the scalar insertion and `sort_quiets` is `partial_insertion_sort`, which under
+gcc and clang ranks the first 32 moves that pass through a vector-extension `MoveSorter` and inserts
+the rest; on NEON `sort_all` takes that sorter too. **Every
 body must produce the same order**, ties and the unsorted remainder included, or one tier disagrees
 with the others on move ordering; nothing local checks it and the bench signature across the
 compile matrix is the whole proof ([tooling-ci.md](tooling-ci.md)).
