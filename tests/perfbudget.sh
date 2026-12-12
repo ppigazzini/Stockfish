@@ -12,8 +12,8 @@
 #     count is a property of the toolchain, the libc and the box as much as of
 #     the code, so it cannot be reproduced by a reviewer and it drifts upward.
 #
-#   * Startup is subtracted BY MEASUREMENT, per binary. The net load and the
-#     line-table build are a large share of a short bench, so a whole-process
+#   * Startup is subtracted BY MEASUREMENT, per binary. Loading, hashing and
+#     sharing the net is a large share of a short bench, so a whole-process
 #     ratio describes the loader as much as the engine -- and the share grows
 #     as the depth falls, which is the direction a cheap run moves.
 #
@@ -438,7 +438,7 @@ fi
 
 if [ "$S_VERDICT" = "FAIL" ]; then
     echo "perfbudget: FAIL -- startup regression of ${S_DELTA}% exceeds the ${STARTUP_TOLERANCE}% tolerance"
-    echo "  Startup is the net load and the line-table build, paid once per process."
+    echo "  Startup is loading, hashing and sharing the net, paid once per process."
     echo "  It is subtracted from the search figure above, so a search that passed says"
     echo "  nothing about it. Raise --startup-tolerance only with a reason written down."
 else
