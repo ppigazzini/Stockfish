@@ -20,7 +20,7 @@ repos:
       # is what produces it, so a trailing newline added to either is a
       # mismatch, not a tidy-up. And src/incbin/ is vendored -- rewriting a
       # third-party header to this repo's whitespace taste makes every future
-      # update a conflict, which is why CI's clang-format excludes it too.
+      # update a conflict, which is why `make format`'s file list leaves it out.
       - id: end-of-file-fixer
         exclude: '\.(golden|uci|nnue|epd|fens)$|^src/incbin/'
       - id: trailing-whitespace
@@ -46,18 +46,19 @@ repos:
       # add a supply-chain edge for one command. It rewrites in place, so
       # pre-commit fails on the modified file and the next run passes.
       #
-      # ONLY with clang-format-20, the version CI pins. A different major
-      # reformats the whole tree to its own house style -- running one here once
-      # rewrote 29 files nobody had touched. `make format` refuses on its own
-      # now, so this guard chooses what happens instead: a loud SKIP rather than
-      # a failed commit. CI's own clang-format step is continue-on-error, so a
-      # local skip weakens no blocking gate.
+      # ONLY with clang-format-20, the version the Makefile pins. A different
+      # major reformats the whole tree to its own house style -- running one here
+      # once rewrote 29 files nobody had touched. `make format` refuses on its
+      # own now, so this guard chooses what happens instead: a loud SKIP rather
+      # than a failed commit. No CI lane checks the format -- upstream removed
+      # its workflow and applies the format when merging -- so a local skip
+      # weakens no gate.
       - id: clang-format
         name: make format
         entry: >-
           bash -c 'command -v clang-format-20 >/dev/null
           && (cd src && make format)
-          || echo "SKIP: clang-format-20 not installed (CI pins 20; local clang-format is another major)"'
+          || echo "SKIP: clang-format-20 not installed (the Makefile pins 20; local clang-format is another major)"'
         language: system
         files: '^src/.*\.(cpp|h)$'
         pass_filenames: false
