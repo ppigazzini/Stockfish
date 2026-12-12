@@ -142,8 +142,8 @@ if selected signature; then
     else
         echo "negative-control: signature   -- futility multiplier base 45 -> 46"
         mutate src/engine/search.cpp \
-            'Value futilityMult = std::min(45 + depth * 4, 85);' \
-            'Value futilityMult = std::min(46 + depth * 4, 85);'
+            'Value futilityMult = std::min(45 + depth * 4, 87);' \
+            'Value futilityMult = std::min(46 + depth * 4, 87);'
         if ( cd src && make -j"$(nproc)" build ARCH=x86-64-avx2 ) >/dev/null 2>&1; then
             if ( cd src && ../tests/signature.sh "$REF" ) >/dev/null 2>&1; then
                 echo "  NOT DETECTED -- the bench still reproduced $REF"; FAIL=$((FAIL+1))
@@ -997,8 +997,8 @@ if selected uci_driver; then
     # stopped comparing would still print MATCH.
     echo "negative-control: uci_driver  -- futility multiplier base 45 -> 46"
     mutate src/engine/search.cpp \
-        'Value futilityMult = std::min(45 + depth * 4, 85);' \
-        'Value futilityMult = std::min(46 + depth * 4, 85);'
+        'Value futilityMult = std::min(45 + depth * 4, 87);' \
+        'Value futilityMult = std::min(46 + depth * 4, 87);'
     if ( cd src && make -j"$(nproc)" build ARCH=x86-64-avx2 ) >/dev/null 2>&1; then
         if python3 ./tests/uci_driver.py bench >/dev/null 2>&1; then
             echo "  NOT DETECTED -- the driver still reported MATCH"; FAIL=$((FAIL+1))
