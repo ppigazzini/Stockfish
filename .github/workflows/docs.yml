@@ -25,6 +25,18 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # The gates that scope by the fork point ask `git merge-base HEAD master`,
+      # and a checkout has no local master: they would fall back to origin/master,
+      # which on a fork is the fork's own and can lag upstream, and judge
+      # upstream's commits as this branch's -- the bench anchor among them, on
+      # bodies no rebase can reword. Upstream's master is the base the branch is
+      # rebased onto, as it is locally. Not on master itself, where the fetch
+      # would write into the branch that is checked out.
+      - name: Fetch upstream's master as the fork point
+        run: |
+          if [ "$(git rev-parse --abbrev-ref HEAD)" != master ]; then
+              git fetch --no-tags https://github.com/official-stockfish/Stockfish.git master:master
+          fi
 
       # docslint reads the current bench signature out of the commit record, so
       # it needs history rather than a shallow checkout.

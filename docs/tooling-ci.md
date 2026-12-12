@@ -297,9 +297,10 @@ rather than before a continuation line. Two file-scoped directives exist, both w
 property is genuinely file-wide: every SC2016 in `negative_control.sh` is a mutation anchor
 quoted verbatim, and every one in `devcite.sh` is a regex matching literal backticks.
 
-It judges scope against the fork point, so `docs.yml` checks out full history for it: with no
-merge-base it puts **every** script in scope, which is the strict direction and says which case
-it is in. The pre-commit hook maps its exit 2 back to 0 and prints SKIP, so a commit on a box
+It judges scope against the fork point, so `docs.yml` checks out full history for it and fetches
+upstream's master into a local `master` first: without that, the fork point is the fork's own
+`origin/master`, which can lag upstream and put upstream's commits in scope. With no merge-base
+it puts **every** script in scope, which is the strict direction and says which case it is in. The pre-commit hook maps its exit 2 back to 0 and prints SKIP, so a commit on a box
 with no pinned shellcheck passes the hook having linted nothing; `docs.yml` is the lane that
 cannot do that, because it installs the pin first.
 
