@@ -67,7 +67,6 @@ EXCUSED=(
 EXCUSED_WORKFLOWS=(
   "stockfish.yml	upstream's orchestrator, master-only by upstream's choice. refish.yml is this branch's equivalent and calls the same reusable lanes; naming refish here is neither upstreamable nor removable once merged"
   "official_release.yml	upstream's tagged-release pipeline, and a release is a human decision: it takes a tag and a title as dispatch inputs, so no trigger can supply them. It calls the same reusable build lanes every other umbrella does and dispatches no gate of its own, so nothing is out of a lane because of it"
-  "clang-format.yml	pull_request_target on master, and it comments on a pull request. A fork-private branch opens none, so there is nothing for it to run on. Formatting is held by the pre-commit hook, and CI's own clang-format step is continue-on-error even upstream, so no blocking gate is lost"
 )
 
 for e in "${EXCUSED_WORKFLOWS[@]}"; do
@@ -148,10 +147,10 @@ dispatched() {
 # dispatched, and the hole is laundered into a pass.
 # Does an automatic trigger admit THIS branch?
 #
-# A branch filter is an unexpiring, invisible excuse: clang-format.yml is
-# `pull_request_target: branches: [master]`, so on any other branch it can never
-# start and every gate it names is dispatched by nothing -- while reachability
-# computed from triggers alone reports it wired. That is the hole this gate
+# A branch filter is an unexpiring, invisible excuse: stockfish.yml filters both
+# its `push` and its `pull_request` trigger to `[master, tools]`, so on any other
+# branch it can never start and every gate it names is dispatched by nothing --
+# while reachability computed from triggers alone reports it wired. That is the hole this gate
 # exists to refuse, one level up from a missing lane.
 #
 # PER TRIGGER, not per workflow, and that distinction is the whole correctness of

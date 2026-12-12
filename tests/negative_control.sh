@@ -490,8 +490,8 @@ row lanecheck-branchfilter static
 if selected lanecheck-branchfilter; then
     echo "negative-control: lanecheck   -- a branch filter that excludes this branch"
     # A branch filter is an unexpiring, invisible excuse: before this gate could
-    # read one, codeql.yml and clang-format.yml reported as reachable on a branch
-    # neither could ever start on. docs.yml is used here because it dispatches
+    # read one, a workflow filtered to master reported as reachable on a branch
+    # it could never start on. docs.yml is used here because it dispatches
     # gates nothing else does, so cutting it off is visible downstream too.
     # refish.yml, because NOTHING calls it: a workflow another one `uses:` stays
     # reachable through its caller no matter what its own filters say, so
