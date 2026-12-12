@@ -52,9 +52,9 @@
 // neither __BYTE_ORDER__ nor _MSC_VER. Every tier tests/iwyu.sh compiles defines
 // __BYTE_ORDER__, so that arm is preprocessed away before IWYU sees it and the
 // include reads as unused at all three. A deletion compiles anyway -- attacks.h
-// drags compiler.h in behind a pragma of its own, kept for RESTRICT -- so the
-// name would vanish from the fall-back arm on the day that pragma goes, and no
-// lane builds a compiler that reaches the arm to report it.
+// includes compiler.h for sf_always_inline -- so the name would vanish from the
+// fall-back arm on the day attacks.h stops needing it, and no lane builds a
+// compiler that reaches the arm to report it.
 #include "../../engine/compiler.h"  // IWYU pragma: keep
 #include "../../engine/tb_source.h"
 #include "../../engine/searchoptions.h"
