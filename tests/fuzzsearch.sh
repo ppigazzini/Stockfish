@@ -139,15 +139,19 @@ cp tests/fuzz_search.cpp "$BUILD/w/tests/"
 # disagrees about where the members are -- a fuzzer that reports garbage.
 #
 # Taken verbatim from the line make actually ran, with the compiler, the -c/-o
-# pair and LTO removed. Reconstructing a plausible subset instead risks both a
-# flag clang rejects in that position and, worse, a silently different layout.
+# pair, LTO and the dependency-file flags removed. Reconstructing a plausible
+# subset instead risks both a flag clang rejects in that position and, worse, a
+# silently different layout. The dependency flags name search.o's own record,
+# `-MF "temp_builds/.search.o.cmd.tmp" -MQ "search.o"`, quotes included, and a
+# driver compiled with them writes into a directory its tests/ does not have.
 cxxline=$(grep -m1 -E ' -c -o search\.o engine/search\.cpp$' "$BUILD/build.log")
 if [ -z "$cxxline" ]; then
     echo "fuzzsearch: SKIPPED -- could not recover the engine's compile flags" >&2
     exit 2
 fi
 ENGFLAGS=$(printf '%s' "$cxxline" \
-  | sed -E 's/^[^ ]+ //; s/ -c -o [^ ]+ [^ ]+$//; s/-flto[^ ]*//g')
+  | sed -E 's/^[^ ]+ //; s/ -c -o [^ ]+ [^ ]+$//; s/-flto[^ ]*//g' \
+  | sed -E 's/ -MMD( |$)/\1/; s/ -MP( |$)/\1/; s/ -M[FQT] ("[^"]*"|[^ ]+)//g')
 
 # Compiled from a tests/ beside src/, because the driver includes
 # ../src/engine/... exactly as it does in the repo.
