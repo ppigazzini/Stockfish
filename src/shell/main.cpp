@@ -23,7 +23,6 @@
 #include "../platform/misc.h"
 #include "tune.h"
 #include "uci.h"
-#include "../engine/basetypes.h"
 
 using namespace Stockfish;
 
