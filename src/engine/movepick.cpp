@@ -224,7 +224,11 @@ void sort_all(ExtMove* begin, ExtMove* end) {
 
     sorter.write_sorted(begin, p - begin);
     // Use scalar implementation for any remaining elements
-#elif defined(__GNUC__) && (defined(USE_SSE2) || defined(USE_NEON)) && !defined(USE_AVX2)
+// On x86 below AVX-512 the ladder sorts these lists. The vector-extension sorter
+// takes about 2% of the search's mispredicts off it at sse41 and retires more
+// instructions than it saves; the cycles that buys are below what a bench can
+// resolve. NEON takes the sorter, which nothing on x86 measures.
+#elif defined(__GNUC__) && defined(USE_NEON)
     if (end - begin <= 1)
         return;
 
