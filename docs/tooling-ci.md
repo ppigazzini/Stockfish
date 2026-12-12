@@ -410,11 +410,12 @@ fork does not own. `E501` is ignored in those same two files, where every overlo
 single string literal -- a search-output regex, a FEN with its move list, ANSI-coloured
 f-strings. Editing a regex to satisfy a line limit is how a gate quietly stops matching.
 
-**The `clang-format` hook runs only if `clang-format-20` is present**, the version CI pins. A
-different major reformats the whole tree to its own house style, rewriting files nobody touched.
-`make format` refuses outright without the pinned major, so the hook's guard chooses what
-happens instead of that refusal: a loud SKIP rather than a failed commit. It weakens nothing --
-CI's own `clang-format` step is `continue-on-error` and comments rather than blocks.
+**The `clang-format` hook runs only if `clang-format-20` is present**, the version the Makefile
+pins. A different major reformats the whole tree to its own house style, rewriting files nobody
+touched. `make format` refuses outright without the pinned major, so the hook's guard chooses what
+happens instead of that refusal: a loud SKIP rather than a failed commit. It weakens nothing: no
+CI lane checks the format, because upstream removed its formatter workflow and applies the format
+when merging.
 
 ## CI
 
@@ -422,7 +423,7 @@ CI's own `clang-format` step is `continue-on-error` and comments rather than blo
 holds it to the YAML.** A row that falls a gate behind is the failure this page describes two
 sections down -- a list that drifts by one entry reads exactly like one that has not -- so it is
 welded rather than proofread. A workflow that runs no gate names none, and that is the honest
-entry for the six that build or publish rather than check.
+entry for every one that builds, publishes or re-runs rather than checks.
 
 | Workflow | Gates |
 |---|---|
@@ -436,7 +437,7 @@ entry for the six that build or publish rather than check.
 | `msvc.yml` | upstream's MSVC lane: `cl` at avx2 and avx512icl, `signature.sh` on the first -- a runner cannot execute AVX-512, so the second is build-only |
 | `arm_compilation.yml`, `universal_compilation.yml`, `wasm_compilation.yml` | the remaining targets, each benching `signature.sh` |
 | `iwyu.yml` | `iwyu.sh` in native mode, which is the only mode with an absolute verdict |
-| `clang-format.yml`, `codeql.yml` | formatting and static analysis; neither runs a gate under `tests/` |
+| `codeql.yml` | static analysis; it runs no gate under `tests/` |
 | `rerun.yml` | no gate: when a Refish run fails and every failed job ended "not acquired" by a runner, it re-runs them, at most five times |
 | `upload_binaries.yml` | release artifacts |
 | `official_release.yml` | the tagged release, on a manual dispatch only; it builds through the same reusable lanes and runs no gate of its own |
@@ -522,7 +523,7 @@ construction, so a second host's numbers would not pool with the first's.
 
 A gate runs only if something can start the workflow that names it. **Two** entry points fan
 out: `stockfish.yml` for the branches upstream builds and `refish.yml` for this one.
-`clang-format.yml` and `codeql.yml` trigger themselves, and `fuzz.yml` hangs off a cron. Every
+`codeql.yml` triggers itself, and `fuzz.yml` hangs off a cron. Every
 other workflow declares `workflow_call`, so it runs when an umbrella calls it and never
 otherwise -- `docs.yml`, `golden.yml`, `perfbudget.yml` and `platformbattery.yml` add a
 `workflow_dispatch` on top, which `lanecheck.sh` deliberately does not count, because a lane
@@ -537,7 +538,6 @@ artifacts rather than checking anything and self-excludes on a fork anyway.
 flowchart LR
     P(["push / pull_request"]) --> SF["stockfish.yml"]
     R(["push to refish"]) --> RF["refish.yml"]
-    P --> CF["clang-format.yml"]
     P --> CQ["codeql.yml"]
     SF --> T["tests.yml"]
     SF --> SAN["sanitizers.yml"]

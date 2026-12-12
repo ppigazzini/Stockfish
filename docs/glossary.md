@@ -94,7 +94,7 @@ None of this is chess-programming vocabulary.
 | **history** | an ordering table (`src/engine/history.h`), or git history |
 | **cluster** | the 32-byte transposition unit, or a machine cluster running fishtest |
 | **check** | the king being attacked, or a gate assertion |
-| **magic** | the multiplier in magic bitboards, which this tree does not use, and the name it kept for the one slider struct that replaced them: `DualMagic` in `src/engine/attacks.h`, reached as `dual_magic(Square)`, computes both slider attack sets by hyperbola quintessence despite the name |
+| **magic** | the multiplier in magic bitboards, which this tree does not use, and the name it kept for the one slider struct that replaced them: `DualMagic` in `src/engine/attacks.h`, read through `both_attacks_bb(Square, Bitboard)`, which computes both slider attack sets by hyperbola quintessence despite the name |
 
 ## 4. The testing field's vocabulary
 

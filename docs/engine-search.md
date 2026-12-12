@@ -123,11 +123,17 @@ clamp folds on every tier the CI matrix builds and on aarch64, ppc64le and armv7
 is a compile, not a benchmark:
 
 ```sh
-cd src && make -Bn ARCH=x86-64-avx2 COMP=gcc build | grep -m1 -- '-c -o search\.o'
+cd src && make -Bn ARCH=x86-64-avx2 COMP=gcc build \
+  | grep -o "'[^']* -c -o search\.o engine/search\.cpp'" | tr -d "'" \
+  | sed -E 's/ -M(MD|P)\b//g; s/ -M[FQ] "[^"]*"//g; s/ -c -o search\.o / -fno-lto -S -o \/tmp\/search.s /' | sh
+awk '/^_ZN.*update_continuation_histories.*:/,/\.cfi_endproc/' /tmp/search.s | grep -c 30000
 ```
 
-Run that command's output with `-S` in place of `-c -o search.o` and grep the emitted
-`update_continuation_histories` for `30000`: a hit means the clamp is back.
+`make -Bn` prints each compile command quoted inside the record the build keeps of it, so the
+pipeline lifts the command out of the quotes, drops the dependency-file flags and asks for
+assembly with LTO off: under `-flto`, gcc's `-S` emits no machine code. A count of 0 is the clamp
+folded away; anything else means it is back, as it is with `ConthistStep::scale` widened to
+`int`.
 
 | table | indexed by |
 |---|---|

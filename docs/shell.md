@@ -27,10 +27,10 @@ Audience: the UCI surface and options.
 | `sync_cout` and the `dbg_*` counters | `shell/console.cpp` | `operator<<(ostream&, SyncCout)`, `dbg_print` |
 | turning a constant into an option | `shell/tune.cpp` | `Tune::make_option` |
 
-`main` does five things in order: print `engine_info()`, `Attacks::init()`, construct a
-`UCIEngine` (which constructs the `Engine`, which registers the seams and builds the
-pool), `Tune::init(uci->engine_options())`, then `loop()`. `Tune::init` is last because it adds
-options to a map the `Engine` has already filled.
+`main` does four things in order: print `engine_info()`, construct a `UCIEngine` (which
+constructs the `Engine`, which registers the seams and builds the pool),
+`Tune::init(uci->engine_options())`, then `loop()`. `Tune::init` is last because it adds options
+to a map the `Engine` has already filled.
 
 ## The split that matters
 
