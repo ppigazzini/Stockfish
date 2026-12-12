@@ -30,10 +30,7 @@
 // every build without GFNI, the tier a player ships.
 #include "basetypes.h"  // IWYU pragma: keep
 #include "types.h"
-// Kept: RESTRICT, used below by DualMagic, expands to the __restrict__ KEYWORD.
-// A macro that expands to a keyword leaves no AST node, so IWYU attributes no
-// use to it and asks for a removal that reds every build.
-#include "compiler.h"  // IWYU pragma: keep
+#include "compiler.h"
 #include "bitboard.h"
 
 #if defined(USE_AVX2)

@@ -18,7 +18,6 @@
 
 #include "attacks.h"
 
-
 namespace Stockfish::Attacks {
 
 static constexpr Bitboard line_mask(Square sq, Direction d1, Direction d2) {
