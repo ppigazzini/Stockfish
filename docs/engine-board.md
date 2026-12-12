@@ -238,11 +238,12 @@ the check information, and the dirty-piece record. It also issues the history pr
 point the child's keys become final -- inside `do_move` rather than at the caller, because that is
 where the lead time is longest. The transposition prefetch is the one exception: the search's own
 `do_move` issues it before the make, from `prefetch_key`, which predicts the child's key from the
-move alone and so starts the load earlier still. The four correction-history prefetches are
+move alone and so starts the load earlier still. The history prefetches run after the side to
+move flips: the keys the correction rows are indexed by fold the side into their low bit, so a
+prefetch issued before the flip loads the neighbouring row. The correction-history prefetches are
 written out at the call site rather than wrapped in a helper: a function whose only effect is a
-prefetch has no observable effect, so the compiler may delete the call, and four prefetches
-silently missing score as an *improvement* on the instruction axis
-([tooling-ci.md](tooling-ci.md)).
+prefetch has no observable effect, so the compiler may delete the call, and prefetches silently
+missing score as an *improvement* on the instruction axis ([tooling-ci.md](tooling-ci.md)).
 
 `undo_move` restores by stepping `stateIdx` back one and reversing the placement; it does not
 restore the non-copied half, which the next `do_move` recomputes.
