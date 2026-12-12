@@ -93,8 +93,6 @@ is a merge gate rather than something to re-derive by hand.
 `main` (`src/shell/main.cpp`) starts the engine in an order that is load-bearing:
 
 ```cpp
-Attacks::init();      // the line tables: LineBB, BetweenBB and the rays
-
 auto cli = CommandLine(argc, argv);
 auto uci = std::make_unique<UCIEngine>(std::move(cli));
 
@@ -102,12 +100,9 @@ Tune::init(uci->engine_options());
 uci->loop();
 ```
 
-`Attacks::init()` must come before the first `Position`. The leaper and slider tables, the
-Zobrist keys and the repetition table are `constexpr` and exist before `main`, but the line
-tables are filled here, and every `Position::set` reads them through `set_extra_bitboards` to
-find the pinned pieces, as the evasion generator does to find the squares that block or capture
-a checker. Nothing crashes on zeroed line tables: a `Position` built too early finds no pin and
-no evasion but a king move, which presents as a search bug rather than a startup bug.
+No table is built here. The leaper, slider and line tables, the Zobrist keys and the repetition
+table are all `constexpr` and exist before `main`, so the first `Position` cannot be set ahead of
+the tables its `set_extra_bitboards` reads.
 
 **The network is loaded inside the `make_unique<UCIEngine>` line**, and no call in the block
 says so. `Engine`'s member initialiser list runs `get_default_network()`, which is

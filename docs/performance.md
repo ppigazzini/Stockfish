@@ -93,9 +93,9 @@ Four properties, each deliberate:
   the libc as much as of the code, so it cannot be reproduced by a reviewer and it drifts
   upward until it gates nothing. Only the delta is reported, and it is reproducible by
   re-running.
-- **Startup is subtracted by measurement**, per binary. Net load plus line-table
-  construction is a large share of the whole-process count at the depth the gate uses, so an
-  unsubtracted ratio describes the network loader as much as the engine.
+- **Startup is subtracted by measurement**, per binary. Loading, hashing and sharing the net is
+  a large share of the whole-process count at the depth the gate uses, so an unsubtracted ratio
+  describes the network loader as much as the engine.
 - **A node count that moved makes the comparison VOID**, not expensive. That is a behaviour
   change and `signature.sh` owns it.
 - **The tolerance is set from measurement**: the A/A floor across independent builds, against
@@ -603,8 +603,7 @@ depth defaults to 14 with `--syzygy`, matching the other two axes.
 **Three tables, because the whole-process figure cannot be read as a search figure.** Every
 counter here covers the whole process, and the largest single mispredict mover on this tree is
 the network reader, which runs once. So each tier prints the whole process, then startup alone
--- a probe that loads the net, builds the line tables, maps any tablebases and quits without
-searching -- then the difference, paired within each round. The split is not cosmetic: on the
+-- a probe that loads the net, maps any tablebases and quits without searching -- then the difference, paired within each round. The split is not cosmetic: on the
 bench list the whole process reads 0.86 on branch misses and the search alone reads 1.0044, so
 the entire apparent win is the loader and the search is fractionally worse.
 
@@ -874,15 +873,17 @@ generation and belong in the manual.
 
 **A narrow read inside a wider write must be naturally aligned within it.** Store forwarding is
 what makes a write-then-read pair cheap, and every generation withdraws it when the read is
-offset to a boundary the write does not divide on. `do_move` paired `rule50` and
-`pliesFromNull` as one 8-byte access at offset 52 of a 32-byte store -- crossing the 8-byte
-boundary at 56, straddling two quarters of the write. Forwarding fails outright on that shape
-from Sandy Bridge to Broadwell, at ~12 clocks on Sandy Bridge and Ivy Bridge and 10 extra on
-Haswell and Broadwell; it costs 11 extra on Skylake, a **19-20 clock write-to-read latency on
-Ice Lake and Tiger Lake**, 11 on Zen 4 and **up to 28 on Zen 5**, while Zen 1-3 forward it for
-free. Moving the pair to offset 48 made it one naturally aligned quarter. The tell is a narrow
-load following a wide store at an offset the load's own width does not divide; `alignof` on the
-struct decides it, not the caller's stack alignment.
+offset to a boundary the write does not divide on: an 8-byte read at offset 52 of a 32-byte
+store crosses the 8-byte boundary at 56 and straddles two quarters of the write. Forwarding fails
+outright on that shape from Sandy Bridge to Broadwell, at ~12 clocks on Sandy Bridge and Ivy
+Bridge and 10 extra on Haswell and Broadwell; it costs 11 extra on Skylake, a **19-20 clock
+write-to-read latency on Ice Lake and Tiger Lake**, 11 on Zen 4 and **up to 28 on Zen 5**, while
+Zen 1-3 forward it for free. `do_move` is where this tree meets it: it copies the first 64 bytes
+of the parent `StateInfo` and then updates the counters inside that prefix. `rule50` sits at 52
+and `repWindow`, two bytes, at 56, and both compilers access them separately, each naturally
+aligned; a field added or widened there can make a compiler pair them into one unaligned read.
+The tell is a narrow load following a wide store at an offset the load's own width does not
+divide; `alignof` on the struct decides it, not the caller's stack alignment.
 
 **Removing a branch is not removing a mispredict.** A loop with a small **constant** trip count
 is predicted essentially perfectly -- Agner measures the limit at about 32 on Haswell through

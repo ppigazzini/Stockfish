@@ -28,18 +28,16 @@ Audience: board and movegen.
 | generate the legal moves | `movegen.cpp` | `generate<GenType>`, `MoveList<GenType>` |
 | where the castling rook actually is | `position.h` | `Position::castling_rook_square`, `Position::castling_impeded` |
 
-## Startup: one `init`
+## Startup: nothing to build
 
-`src/shell/main.cpp` calls `Attacks::init()`, and it is the only table the board builds at run
-time. Everything else it reads is `constexpr` and exists before `main`: `PseudoAttacks`, the slider
-table `DualMagics` and its rank table, the Zobrist keys, and the repetition table below.
-`Attacks::init` fills the line tables -- `LineBB`, `BetweenBB`, `inverse_RayPassBB`, `DiagBB`,
-`AntiDiagBB` -- which `Position::set` reads to compute blockers and pins, so it must run before the
-first position is set. Nothing checks that order: a position set before it reads zeroed line
-tables, and its pins come out empty.
+The board builds no table at run time. Every one it reads is `constexpr` and exists before
+`main`: `PseudoAttacks`, the slider table `DualMagics` and its rank table, the line tables
+`LineBB`, `BetweenBB` and `inverse_RayPassBB`, the Zobrist keys, and the repetition table below.
+`Position::set` reads the line tables to compute blockers and pins, and there is no order to get
+wrong: `src/shell/main.cpp` calls no initialiser before the first position is set.
 
 ```sh
-grep -n 'init()' src/shell/main.cpp
+grep -n 'extern constexpr' src/engine/attacks.cpp
 ```
 
 ## `types.h` -- the value domain
@@ -123,17 +121,18 @@ arm read. The grep is still the check -- it now returns nothing because the func
 
 Leapers (king, knight, pawn) come out of `PseudoAttacks`, a `constexpr` table built at compile
 time. Sliders are `DualMagic`, one per square in `DualMagics`, also `constexpr`, and **every tier
-uses it**. What a tier changes is how `DualMagic::both_attacks_bb` computes, chosen inside the
-function:
+uses it**. What a tier changes is how `both_attacks_bb(Square, Bitboard)` computes, chosen inside
+the function:
 
 | compiled when | how |
 |---|---|
-| `USE_AVX2` | hyperbola quintessence in the four 64-bit lanes of one 256-bit vector |
+| `USE_GFNI_RANK` | hyperbola quintessence on all four rays in the four 64-bit lanes of one 256-bit vector, with a full bit reversal |
+| `USE_AVX2` | the same on the diagonal, antidiagonal and file lanes with a byte reversal; the rank from `RankAttacks` |
 | `__wasm_simd128__` | the same in two 128-bit vectors, the diagonals in one and the file in the other |
 | otherwise | the same in scalar arithmetic, one mask at a time |
 
 ```sh
-grep -n 'ifdef USE_AVX2\|wasm_simd128__\|USE_GFNI_RANK' src/engine/attacks.h
+grep -n 'if.*USE_GFNI_RANK\|elif defined' src/engine/attacks.h
 ```
 
 **There is no PEXT slider path.** `-DUSE_PEXT` is still a real build switch -- `src/Makefile`
@@ -149,23 +148,24 @@ git grep -n 'pext\|HasPext' -- src | grep -v Makefile
 Hyperbola quintessence computes attacks arithmetically from a reversal, and **the rank is the one
 direction a byte reversal cannot serve**. File, diagonal and antidiagonal put every square in a
 different byte, so reversing bytes reverses them; a rank's eight squares share one byte. So every
-path but one takes the rank from `RankAttacks` in `attacks.cpp`, indexed by the slider's file and
-the six inner bits of the rank occupancy (the edge squares never change the attack set),
-`alignas(64) constexpr`; `DualMagic::rankAttacksLookup` points a square at its file's row. The
-exception is a GFNI host -- `x86-64-avx512icl` is the one enumerated tier that passes `-mgfni` --
-where `vgf2p8affineqb` reverses the bits inside each byte, the byte shuffle and that together are
-a full bit reversal, and the rank is solved in the vector's third lane (`USE_GFNI_RANK`). The
-table and the lookup pointer compile out there.
+path but one takes the rank from `RankAttacks` in `attacks.cpp`, `RankAttacks[occ6][file]`, indexed
+by the six inner bits of the rank occupancy (the edge squares never change the attack set) and the
+slider's file, `alignas(64) constexpr`, and shifts the row into the slider's rank. The exception is
+a GFNI host -- `x86-64-avx512icl` is the one enumerated tier that passes `-mgfni` -- where
+`vgf2p8affineqb` reverses the bits inside each byte, the byte shuffle and that together are a full
+bit reversal, and the rank is solved in the vector's fourth lane (`USE_GFNI_RANK`). The table
+compiles out there.
 
-`DualMagic::both_attacks_bb` returns the bishop and rook attack sets for one square in a single
-call. `DualMagic` is `alignas(32)` because the AVX2 path loads `*this` as one aligned 256-bit
-vector: the four masks are the first 32 bytes of the struct, so reordering a member above them or
-dropping the alignment turns a legal aligned load into a fault. **The order of the four is a
-contract too.** The wasm path loads `maskDiag` and `maskAntidiag` as one 128-bit pair, so without
-GFNI those two are adjacent and the rank mask comes last; under `USE_GFNI_RANK` the rank sits
-third, so that one 128-bit OR folds the rook lanes (0 and 2) and the bishop lanes (1 and 3).
+`both_attacks_bb` returns the bishop and rook attack sets for one square in a single call.
+`DualMagic` is four bitboards and `alignas(32)`, because the AVX2 paths load a square's entry as
+one aligned 256-bit vector: dropping the alignment turns a legal aligned load into a fault. **The
+order of the four is a contract too.** Without GFNI it is diagonal, antidiagonal, file and the
+square itself, which the hyperbola subtracts: the wasm path loads `maskDiag` and `maskAntidiag` as
+one 128-bit pair, so those two are adjacent. Under `USE_GFNI_RANK` it is diagonal, file,
+antidiagonal and rank, so that one OR of the two 128-bit halves folds the bishop lanes (0 and 2)
+and the rook lanes (1 and 3), and the square is made from `s` where it is needed.
 
-Five call sites in `position.cpp` want both sets and get them without touching two structures --
+Five call sites in `position.cpp` want both sets and get them from one call --
 `set_extra_bitboards`, `attackers_to`, `gives_check`, `update_piece_threats` and `see_ge`:
 
 ```sh
@@ -180,10 +180,12 @@ is dead code only where the call is inlined -- an out-of-line copy computes both
 the same attack sets, and what holds that is the compile matrix benching one signature after every
 architecture build it does ([tooling-ci.md](tooling-ci.md)).
 
-`Attacks::init` fills `LineBB`, `BetweenBB`, `inverse_RayPassBB`, `DiagBB` and `AntiDiagBB`; no
-slider table is built at run time. `between_bb(s1, s2)` **includes `s2`** -- the last line of the
-loop is `BetweenBB[s1][s2] |= s2` -- which is what lets the evasion generator use it as a target
-mask and thereby include capturing the checker.
+`LineBB`, `BetweenBB` and `inverse_RayPassBB` are `constexpr` as well, so nothing in this file is
+built at run time; `diag_mask_bb` and `antidiag_mask_bb` read their masks out of `DualMagics`.
+`between_bb(s1, s2)` **includes `s2`** for every ordered pair, aligned or not -- the `| s2` sits
+outside the line mask in `BetweenBB`'s initialiser, and a `static_assert` beside it holds that --
+which is what lets the evasion generator use it as a target mask and thereby include capturing
+the checker, and what makes `Position::upcoming_repetition`'s `between_bb(s1, s2) ^ s2` a removal.
 
 ## `position.h` / `position.cpp` -- the board
 
