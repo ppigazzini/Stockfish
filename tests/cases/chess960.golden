@@ -24,4 +24,4 @@ Key: 0FD443B352A54D68
 Checkers: 
 info string Available processors: <cpus>
 info string Using 1 thread
-bestmove e2e3 ponder h7h5
+bestmove e2e3 ponder b7b5
