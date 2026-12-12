@@ -249,22 +249,25 @@ stage = EVASION_TT + !(ttm && pos.legal(ttm));
 A transposition move that is not legal in this position -- which a 21-bit key collision can
 produce -- skips the stage rather than being played.
 
-**Every generating stage sorts, and they do not sort alike.** `partial_insertion_sort` orders
-descending down to a limit and leaves everything below it unspecified. `CAPTURE_INIT`,
-`PROBCUT_INIT`, `QCAPTURE_INIT` and `EVASION_INIT` pass `INT_MIN`, which is a full sort of a short
-list; `QUIET_INIT` passes a limit scaled by depth, so at low depth most quiets are never ordered at
+**Every generating stage sorts, and they do not sort alike.** `CAPTURE_INIT`, `PROBCUT_INIT`,
+`QCAPTURE_INIT` and `EVASION_INIT` call `sort_all`, a full descending sort of a short list.
+`QUIET_INIT` calls `sort_quiets` with a limit scaled by depth: it orders the moves at or above the
+limit and leaves the rest in no specified order, so at low depth most quiets are never ordered at
 all. `select` then walks that array one element per call, so the cost of a stage nobody finishes is
 the sort, not the generation.
 
 ```sh
-grep -n 'partial_insertion_sort(' src/engine/movepick.cpp
+grep -nE 'sort_(all|quiets)\(' src/engine/movepick.cpp
 ```
 
-Under `USE_AVX512` the first sixteen elements go through `MoveSorter`, a register-resident
-insertion sort, and the scalar loop finishes the rest. **The two must produce the same order**,
-ties included, or that tier disagrees with every other tier on move ordering; nothing local checks
-it and the bench signature across the compile matrix is the whole proof
-([tooling-ci.md](tooling-ci.md)).
+Both have a body per tier. Under `USE_AVX512` the first sixteen moves to be sorted go through
+`MoveSorter`, a register-resident insertion sort, and a scalar insertion finishes the rest;
+`sort_quiets` there tests the limit eight moves to a compare. Under `USE_AVX2` there is no sorter,
+and `sort_quiets` tests the limit four moves to a compare and inserts each move that passes. Below
+AVX2, `sort_all` is the scalar insertion and `sort_quiets` is `partial_insertion_sort`. **Every
+body must produce the same order**, ties and the unsorted remainder included, or one tier disagrees
+with the others on move ordering; nothing local checks it and the bench signature across the
+compile matrix is the whole proof ([tooling-ci.md](tooling-ci.md)).
 
 The `skipQuiets` flag is a member `next_move` re-reads on every call rather than an argument fixed
 at construction, because the search sets it mid-node through `MovePicker::skip_quiet_moves`, called
