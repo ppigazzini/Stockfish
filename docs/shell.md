@@ -149,7 +149,7 @@ bench  speedtest  eval  d  flip  compiler  export_net  help  license
 
 Everything after `quit` in that list is a Stockfish extension rather than UCI: `d` prints the
 board, `eval` prints the evaluation breakdown, `flip` inverts the position, `compiler` prints
-the build's toolchain, `export_net` writes the resident network out, `bench` runs the
+the build's toolchain, `export_net` writes the embedded network out, `bench` runs the
 benchmark and `speedtest` runs the long-form one. **`perft` is not among them** -- it is
 `go perft N`, parsed as a limit inside `go`, so a bare `perft` gets "Unknown command". A line
 whose first character is `#` is ignored, which is what lets a command file carry comments.
@@ -163,7 +163,8 @@ during a search. It is also why end-of-input has to be treated as `quit` -- a pi
 mid-search must end the process rather than leave a detached search running.
 
 **Every command that mutates engine state goes through `UCIEngine::apply_idle`**, which stops
-the search, waits for it, then applies the change. `setoption` and `export_net` are its callers:
+the search, waits for it, then applies the change. `setoption` is its caller; `export_net` writes
+the embedded file and touches nothing a worker holds, so it does not stop the search:
 
 ```sh
 git grep -n 'apply_idle' -- src

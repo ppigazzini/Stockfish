@@ -143,7 +143,7 @@ folded away; anything else means it is back, as it is with `ConthistStep::scale`
 | `PieceToHistory` (a continuation plane) | moving piece, destination |
 | `PawnHistoryEntry` / `PawnHistory` | one plane per pawn-key row; then piece, destination |
 | `UnifiedCorrectionHistory` | a key row, then colour, giving one `CorrectionBundle` |
-| `CorrectionHistory<PieceTo>` / `<Continuation>` | moving piece and destination, and a plane of those per previous move |
+| `PieceToCorrectionHistory` / `ContinuationCorrectionHistory` | moving piece and destination, and a plane of those per previous move |
 | `TTMoveHistory` | a single entry |
 
 Each table's `D` is a tuned constant and moves with tuning patches, so read it from the
@@ -158,7 +158,7 @@ the **counter** rather than the row: `pawn_correction(pos)`, `minor_piece_correc
 and `nonpawn_correction<c>(pos)`, which is templated on the colour whose key selects the row
 and so yields the remaining two counters. Each picks the key and the field in one place, so a
 caller cannot pair one key's row with another key's field. `Position::do_move` prefetches the four
-counters, written out at the call site.
+counters, the pawn one at both of its candidates, written out at the call site.
 
 `Search::Worker::do_move` prefetches three more, and they are a different set: the
 continuation-correction entries the *child* will read, taken from the parent's `(ss - 1)`,

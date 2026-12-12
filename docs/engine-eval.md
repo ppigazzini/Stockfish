@@ -63,7 +63,7 @@ where a sign extension per row was two. `apply_combined_features` pairs the rows
 within a feature set and, when the piece-square rows are odd in number, pairs the last of them
 with the first threat or pawn-pair row, so at most one row per sign is widened alone. `simd.h` defines `USE_PAIRED_WIDENING_ADD`
 where the kernel applies, and `FeatureTransformer::WideningPairOrder` permutes the rows at load
-time so the accumulator's layout is unchanged -- which is why `export_net` has to undo it.
+time so the accumulator's layout is unchanged.
 
 **There are thirty-two of everything after the transformer.** `Network` holds
 `NetworkArchitecture network[LayerStacks]` and `Network::evaluate` picks one from the piece
@@ -255,10 +255,10 @@ the instruction sequence but must not change the result**: every architecture in
 has to reproduce the same bench signature, and that is what catches a saturation or narrowing that
 behaves differently at one vector width.
 
-`permute_weights()` is the other reason a kernel change is a format change. Weights are stored in
-the order `packus` wants them, permuted on read and unpermuted on write, so
-`FeatureTransformer::read_parameters` and `write_parameters` are not symmetric line by line -- and
-`Network::save` copies the transformer before unpermuting, because the live one is still in use.
+`permute_weights()` ties a kernel to the in-memory layout, not to the file. The file holds the
+weights in the network's own order, and `FeatureTransformer::read_parameters` permutes them into the
+order `packus` and the widening unpack read. Nothing writes them back: `export_net` writes the bytes
+of the embedded file, not the resident transformer.
 
 ## `evaluate.cpp` -- from network output to a search value
 
