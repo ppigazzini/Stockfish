@@ -67,8 +67,10 @@ echo "  $REF"
 #
 # Reword rather than baseline. `<bench_value>` in place of the digits says the
 # same thing to a human, survives a rebase, and can never be read as a value.
-# `master` is a local branch here and NOT on a CI checkout, which fetches the
-# pushed ref alone. Fall back to the remote-tracking ref, then to a bounded walk:
+# `master` is a local branch here, kept at upstream's, and the two CI jobs that
+# run this fetch upstream's master into one. A checkout without it falls back to
+# the remote-tracking ref -- on a fork, the fork's own master, which can lag
+# upstream and put upstream's commits in scope -- then to a bounded walk:
 # the body scan is about this branch's own commits, and a run that cannot name the
 # fork point is still worth doing over the recent past. Never exit 2 for this --
 # a lane reads a skip as a failure, and the scan is not the optional half.
