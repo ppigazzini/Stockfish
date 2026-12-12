@@ -46,6 +46,7 @@
 #include <functional>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <thread>
@@ -53,6 +54,7 @@
 #include <vector>
 
 #include "../src/engine/hashing.h"
+#include "../src/engine/movegen.h"
 #include "../src/engine/nnue/network.h"
 #include "../src/engine/nnue/nnue_misc.h"
 #include "../src/engine/position.h"
@@ -329,17 +331,35 @@ int main(int argc, char** argv) {
         std::cout << "  " << c.name << ": depth " << c.depth << ", " << r->nodes << " nodes\n";
     }
 
-    // Called twice on purpose: the context is process-static and reused, so a
+    // Called again on purpose: the context is process-static and reused, so a
     // second search exercises the reset path rather than a fresh construction.
     // A worker that only works once is a worker that leaks state between
     // searches, which is exactly what ucinewgame handling gets wrong quietly.
+    //
+    // The search before the repeat is the position after 1. e4, black to move,
+    // and no move is legal in both: every black move there starts on rank 7 or
+    // 8, every move from the start position on rank 1 or 2. So a worker that
+    // carried its root moves or its root position across the call answers the
+    // repeat with a move that is not legal from the start position. The move is
+    // not compared with the first search's: the context keeps the transposition
+    // table and the histories warm across calls, as a hosted `go` without
+    // `ucinewgame` does, so a repeat searches a different tree and may pick
+    // another move.
+    const char* const afterE4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+    if (!Search::go(*net, afterE4, false, cases[0].depth).has_value())
+        return fail("no result for the position after 1. e4");
+
     const auto again = Search::go(*net, cases[0].fen, false, cases[0].depth);
     if (!again.has_value() || again->nodes == 0)
         return fail("the second search on a reused context produced nothing");
-    if (again->bestMove != Search::go(*net, cases[0].fen, false, cases[0].depth)->bestMove)
-        return fail("repeating the same search changed the best move");
 
-    std::cout << "  reuse: same best move on repeat\n";
+    auto root = std::make_unique<Position>();
+    if (root->set(cases[0].fen, false) != std::nullopt)
+        return fail("the start position did not set");
+    if (!MoveList<ALL>(*root).contains(again->bestMove))
+        return fail("a search on a reused context answered with a move not legal here");
+
+    std::cout << "  reuse: the repeat answers with a legal move\n";
 
     if (const int rc = check_two_workers(*net, cases[0].fen); rc != 0)
         return rc;
