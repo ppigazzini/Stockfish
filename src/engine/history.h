@@ -394,6 +394,18 @@ struct SharedHistories {
         return correctionHistory[pos.pawn_key() & sizeMinus1].pawn[bool(pos.pieces(QUEEN))];
     }
 
+    // The two counters pawn_correction(pos) can return, for do_move's prefetch,
+    // which runs before the move has settled whether a queen remains. Addresses
+    // rather than references, so no counter can be read through them.
+    //
+    // Both, because a row is ten bytes at an alignment of two: one row in 32
+    // starts 62 bytes into a cache line and keeps its second pawn counter on the
+    // next one. The queen test this skips costs more than the second prefetch.
+    std::pair<const void*, const void*> pawn_correction_candidates(const Position& pos) const {
+        const auto& row = correctionHistory[pos.pawn_key() & sizeMinus1];
+        return {&row.pawn[0], &row.pawn[1]};
+    }
+
     auto& minor_piece_correction(const Position& pos) {
         return correctionHistory[pos.minor_piece_key() & sizeMinus1].minor;
     }

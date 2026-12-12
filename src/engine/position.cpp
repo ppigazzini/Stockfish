@@ -1099,14 +1099,17 @@ void Position::do_move(Move m, bool givesCheck, Dirties& dirties, const SharedHi
     {
         prefetch(&history->pawn_entry(*this)[pc][to]);
         // Each names the counter its correction lookup will read, so these ask
-        // for exactly the cache lines those lookups touch.
+        // for exactly the cache lines those lookups touch. The pawn lookup has
+        // two candidates, and both are asked for.
         //
         // Keep them written out here rather than wrapped in a helper on
         // SharedHistories. A function whose only effect is a prefetch has no
         // observable effect, so a compiler is free to delete the call outright;
-        // four prefetches silently missing from do_move is a locality loss that
+        // five prefetches silently missing from do_move is a locality loss that
         // the instruction-count gate scores as an IMPROVEMENT.
-        prefetch(&history->pawn_correction(*this));
+        const auto [pawnNoQueen, pawnQueen] = history->pawn_correction_candidates(*this);
+        prefetch(pawnNoQueen);
+        prefetch(pawnQueen);
         prefetch(&history->minor_piece_correction(*this));
         prefetch(&history->nonpawn_correction<WHITE>(*this));
         prefetch(&history->nonpawn_correction<BLACK>(*this));
