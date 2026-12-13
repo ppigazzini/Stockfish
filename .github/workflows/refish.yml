@@ -56,48 +56,53 @@ jobs:
       - id: set-universal-matrix
         run: echo "UNIVERSAL_MATRIX=$(jq -c '.' .github/ci/universal_matrix.json)" >> $GITHUB_OUTPUT
 
+  # FAIL FAST, as upstream's 08e3ce59c "speedup CI" orders stockfish.yml: the
+  # heavy lanes wait for the compiler check and the include check, so a tree
+  # that does not build or include cleanly stops in minutes instead of holding
+  # every runner for an hour. Docs reads the tree and starts at once, as the
+  # negative control below does. No lane is dropped; they are only ordered.
   IWYU:
     name: IWYU
+    needs: [Matrix]
     uses: $/.github/workflows/iwyu.yml
   Sanitizers:
     name: Sanitizers
-    if: ${{ always() }}
+    needs: [Matrix, CompilerCheck, IWYU]
     uses: $/.github/workflows/sanitizers.yml
   Tests:
     name: Tests
-    if: ${{ always() }}
+    needs: [Matrix, CompilerCheck, IWYU]
     uses: $/.github/workflows/tests.yml
   Matetrack:
     name: Matetrack
-    if: ${{ always() }}
+    needs: [Matrix, CompilerCheck, IWYU]
     uses: $/.github/workflows/matetrack.yml
   Games:
     name: Games
-    if: ${{ always() }}
+    needs: [Matrix, CompilerCheck, IWYU]
     uses: $/.github/workflows/games.yml
   CompilerCheck:
     name: Compiler check
-    if: ${{ always() }}
+    needs: [Matrix]
     uses: $/.github/workflows/avx2_compilers.yml
   PerfBudget:
     name: Perf budget
-    if: ${{ always() }}
+    needs: [Matrix, CompilerCheck, IWYU]
     uses: $/.github/workflows/perfbudget.yml
   Docs:
     name: Docs
-    if: ${{ always() }}
     uses: $/.github/workflows/docs.yml
   Golden:
     name: Golden
-    if: ${{ always() }}
+    needs: [Matrix, CompilerCheck, IWYU]
     uses: $/.github/workflows/golden.yml
   WASMCompilation:
     name: WASM compilation
-    if: ${{ always() }}
+    needs: [Matrix, CompilerCheck, IWYU]
     uses: $/.github/workflows/wasm_compilation.yml
   PlatformBattery:
     name: Platform battery
-    if: ${{ always() }}
+    needs: [Matrix, CompilerCheck, IWYU]
     uses: $/.github/workflows/platformbattery.yml
   # publish: false on both. This branch calls no release job and downloads no
   # artifact, so every upload here was produced by a lane and consumed by
@@ -105,14 +110,14 @@ jobs:
   # target and still runs signature.sh against the anchor.
   ARMCompilation:
     name: Android builds
-    needs: [Matrix]
+    needs: [Matrix, CompilerCheck, IWYU]
     uses: $/.github/workflows/arm_compilation.yml
     with:
       matrix: ${{ needs.Matrix.outputs.arm_matrix }}
       publish: false
   UniversalCompilation:
     name: Universal builds
-    needs: [Matrix]
+    needs: [Matrix, CompilerCheck, IWYU]
     uses: $/.github/workflows/universal_compilation.yml
     with:
       publish: false

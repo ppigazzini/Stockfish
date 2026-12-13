@@ -449,6 +449,11 @@ entry for every one that builds, publishes or re-runs rather than checks.
 | `platformbattery.yml` | the functional battery on Linux arm64 and Windows arm64: `signature.sh` on both, `uci_driver.py`, `instrumented.py` and `malformed.sh` on Linux only, over the corpus `tbfetch.sh` writes |
 | `site.yml` | **the documentation site**, on a push to `refish` or `github_ci`: `site.py` refuses an `llms.txt` manifest apart from the nav or the index table and writes `site-src/`, then `zensical build --strict` builds it, failing on a dead link, a missing anchor or a page off the nav; a push to `refish` deploys it to GitHub Pages ([writing.md](writing.md)) |
 
+Both umbrellas fail fast, in the order upstream's 08e3ce59c gives `stockfish.yml`: every heavy
+lane needs `avx2_compilers.yml` and `iwyu.yml` to pass first, so a tree that does not build or
+include cleanly stops in minutes. `docs.yml` and the negative control read the tree and start at
+once.
+
 **`docs.yml` also audits the workflows themselves** with `uvx zizmor==1.33.0 .github/`: template
 injection, persisted credentials, over-broad permissions, unpinned actions and dangerous
 triggers, reading the lockfile so a tag it locks counts as pinned, with the job token for the
