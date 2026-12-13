@@ -452,14 +452,14 @@ if selected lanecheck-reach; then
     mutate .github/workflows/stockfish.yml \
         '  PerfBudget:
     name: Perf budget
-    if: ${{ always() }}
+    needs: [Matrix, CompilerCheck, IWYU]
     uses: $/.github/workflows/perfbudget.yml
 ' \
         ''
     mutate .github/workflows/refish.yml \
         '  PerfBudget:
     name: Perf budget
-    if: ${{ always() }}
+    needs: [Matrix, CompilerCheck, IWYU]
     uses: $/.github/workflows/perfbudget.yml
 ' \
         ''
