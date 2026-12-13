@@ -24,13 +24,14 @@ confident wrong verdict, so pick by what the change CLAIMS:
 | "this is pure code motion" | `tests/textequal.sh` | a codegen-equivalence proof has no noise floor; one run settles it |
 | "this costs nothing" (a refactor) | `tests/perfbudget.sh` | deterministic; an instruction increase in a behaviour-preserving change is a real red flag |
 | "this is faster" (an optimisation) | `tests/npsab.sh`, and probably fishtest | the instruction axis can report the wrong sign -- see below |
-| "this moved no cache line" | `tests/perfcounters.sh` | the only axis that measures a miss or a mispredict on the hardware, and the only counting axis that runs above AVX2 |
+| "this moved no cache line" | `tests/perfcounters.sh` | the hardware's own miss and mispredict counters on the bench list, at every tier including the AVX-512 ones callgrind cannot run |
 | "and if it did, where?" | `tests/perfdecomp.sh` | per-component instructions, misses and mispredicts; deterministic, and a model |
 | "this scales" | `tests/npsthreads.sh` | every other axis runs one thread, so a contention change is invisible to all five |
 | "this still pays at a LONG clock" | `tests/ltcab.sh` | every other axis runs `bench`, which is a COLD search at depth 8 or 13; a played move is a warm one at depth 20 to 25 |
 
-The last two divide one question between them. `perfcounters.sh` measures the hardware and
-cannot say which code moved; `perfdecomp.sh` says which code moved and is measuring a simulator.
+`perfcounters.sh` and `perfdecomp.sh` divide one question between them. `perfcounters.sh`
+measures the hardware and cannot say which code moved; `perfdecomp.sh` says which code moved and
+is measuring a simulator.
 Neither replaces the other, and where they disagree the hardware is the fact.
 
 ## `tests/perfbudget.sh`
@@ -39,7 +40,7 @@ Retired instructions under callgrind, base against head, built and measured in t
 
 ```sh
 ./tests/perfbudget.sh HEAD~1                    # this commit against its parent
-./tests/perfbudget.sh origin/master worktree    # uncommitted work
+./tests/perfbudget.sh HEAD worktree             # uncommitted work
 ./tests/perfbudget.sh --pgo HEAD~1              # the build that actually ships
 ./tests/perfbudget.sh --syzygy DIR HEAD~1       # a PROBING workload, not the bench list
 ```
@@ -64,13 +65,13 @@ bound placed inside `decompress_pairs` reads as free. Anything touching
 `src/platform/syzygy/` quotes that cell. An empty `DIR` skips rather than measuring nothing.
 
 **The corpus and the positions are one choice, and `--fens` is how the second half is made.**
-The default list is `tests/tbprobe.fens`, which is four men, and the largest table it reaches is
-148 KB; `tests/tbprobe5.fens` against the `--men 5` corpus reaches 13.7 MB. Block count scales
-with table size, so a decoder cost measured on the small pair is a **lower bound** on the same
-cost in the large one -- the gate prints which it measured, reading the men count off the corpus
-rather than asserting it. Mismatch the two and nothing fails: 4-man positions leave a 5-man
-corpus's big table unread, and 5-man positions find no table at all in the 3-4-man one. Name
-both in the command and in whatever quotes it:
+The default list is `tests/tbprobe.fens`, which is four men, and the largest table it reaches in
+the `--men 4` corpus is `KPvKP.rtbw`, 245 KB; `tests/tbprobe5.fens` against the `--men 5` corpus
+reaches `KNNvKP.rtbw`, 13.7 MB. Block count scales with table size, so a decoder cost measured
+on the small pair is a **lower bound** on the same cost in the large one -- the gate prints which
+it measured, reading the men count off the corpus rather than asserting it. Mismatch the two and
+nothing fails: 4-man positions leave a 5-man corpus's big table unread, and 5-man positions find
+no table at all in the 3-4-man one. Name both in the command and in whatever quotes it:
 
 ```sh
 ./tests/perfbudget.sh --syzygy resources/syzygy-5man --fens tests/tbprobe5.fens HEAD~1
@@ -121,10 +122,10 @@ for c in d70dec7d6 a255ad59e ee72cf49f; do
 done
 ```
 
-`d70dec7d6` "Optimize attacks" and `a255ad59e` "Optimize evasions" genuinely retire fewer
-instructions, and both compilers agree they are improvements. `ee72cf49f` is the locality
-change, and the two disagree about its sign. That gives a usable rule: **a sign that flips
-between gcc and clang means the change is not an instruction-count change at all**, and the
+`d70dec7d6` "Optimize attacks" and `a255ad59e` "Optimize evasions in Position::pseudo_legal()"
+genuinely retire fewer instructions, and both compilers agree they are improvements. `ee72cf49f` is
+the locality change, and the two disagree about its sign. That gives a usable rule: **a sign that
+flips between gcc and clang means the change is not an instruction-count change at all**, and the
 instruction axis is the wrong instrument for it.
 
 callgrind implements no AVX-512 and dies on the first instruction it does not know, so the
@@ -233,15 +234,16 @@ one and rediscover the other. `--startup-tolerance` defaults to 1%, against the 
 tolerance's 0.02%, because startup is paid ONCE per process and the search is not: a tenth of a
 percent in the loader is invisible to a player who then searches for minutes, and the same tenth
 in the search is the whole subject of this gate. It is a real quantity either way -- this tree
-has moved it by a sixth -- and before it was gated it was measured, printed, and decided by
-nobody in either direction.
+has moved it by a sixth -- and ungated it would be measured, printed, and decided by nobody in
+either direction.
 
 ## The two compilers do not optimise the same program
 
 A codegen observation is a claim about ONE compiler until it has been checked on the other.
 
 On the accumulator path at `x86-64-avx512icl`, both under `make profile-build`, both green on
-`signature.sh`:
+`signature.sh`, measured in August 2026 -- the accumulator has been reworked since, so the cells
+describe that tree, not HEAD:
 
 | | clang PGO | gcc PGO |
 |---|---|---|
@@ -253,7 +255,8 @@ On the accumulator path at `x86-64-avx512icl`, both under `make profile-build`, 
 gcc's profile peels nothing there. **"The profile already does this, so a hand-written shape can
 only lose" is a clang sentence**, and on the other compiler there is nothing to reproduce: the
 same source pays roughly 24 instructions a node for the missing peel and another 27 for the
-out-of-line call and its argument marshalling, about a seventh of the 7.2% lane gap above.
+out-of-line call and its argument marshalling, about a seventh of the 7.2% gap between the two
+lanes' instructions per node, below.
 
 **Neither column stands in for the missing one.** gcc's rolled psq body is one instruction
 SHORTER than clang's rolled one, because gcc folds the load and the shift into a single `shlx`
@@ -384,14 +387,15 @@ How the two revisions SCALE, across thread counts.
 ```
 
 **Every other axis in this tree is single-threaded.** `perfbudget.sh`, `perfcounters.sh`,
-`perfdecomp.sh` and `npsab.sh` all run `bench <tt> 1 <depth>`, and `match.sh` defaults to
-`Threads 1`. A player runs eight or sixteen, so nothing else here measures contention on the
-shared last level, on the transposition table, or on the counters the search manager polls.
+`perfdecomp.sh` and `npsab.sh` all run `bench <tt> 1 <depth>`, `ltcab.sh` replays its game on one
+thread, and `match.sh` defaults to `Threads 1`. A player runs eight or sixteen, so nothing else here
+measures contention on the shared last level, on the transposition table, or on the counters the
+search manager polls.
 
 **The other axes cannot simply be pointed at more threads, and the reason is not effort.** They
 all refuse a comparison whose node counts differ, correctly -- a count over a different tree is
 not comparable. But a multi-threaded search at a fixed DEPTH is not reproducible against itself.
-Three runs of `bench 128 8 10 default depth` on this tree gave 4,214,870, 4,775,340 and
+Three runs of `bench 128 8 10 default depth`, in August 2026, gave 4,214,870, 4,775,340 and
 4,098,171 nodes: a **16.5% spread** against a 0.02% tolerance. The single-threaded run beside it
 repeats exactly. Every existing gate reports VOID and learns nothing.
 
@@ -450,14 +454,14 @@ default profile and a change routed through `decompress_pairs` reports no call-c
 all. `--syzygy` points `SyzygyPath` at a directory and drives `tests/tbprobe.fens` instead:
 
 ```sh
-./tests/fingerprint.sh --syzygy tests/syzygy-3man HEAD~1
+./tests/fingerprint.sh --syzygy tests/syzygy-34man HEAD~1
 ```
 
-The difference is the whole reason the option exists. A depth-8 bench run reports `tbhits 0`
-and 215 engine symbols; the probing run reports `tbhits` above zero, 245 engine symbols, and
-`decompress_pairs` called 243,166 times. A missing directory, a directory with no `.rtbw` and
-an empty FEN file all **skip**, because a probing measurement taken with no tables loaded is
-the bench list wearing a different name.
+The difference is the whole reason the option exists. Measured in August 2026, a depth-8 bench run
+reported `tbhits 0` and 215 engine symbols; the probing run reported `tbhits` above zero, 245 engine
+symbols, and `decompress_pairs` called 243,166 times. A missing directory, a directory with no
+`.rtbw` and an empty FEN file all **skip**, because a probing measurement taken with no tables
+loaded is the bench list wearing a different name.
 
 Depth defaults to 14 rather than 8 under `--syzygy`, matching `perfbudget.sh`, so a call count
 from this gate and an instruction count from that one describe one workload rather than two.
@@ -496,19 +500,19 @@ line: `misc.o` is compiled with `-DGIT_SHA`, `-DGIT_DATE` and `-DGIT_DIFFINDEX`,
 `GIT_SHA` selects a different branch of `engine_version_info`, and under LTO that moves inlining
 decisions elsewhere in the binary -- which moves a call count with them.
 
-**It was not, and the way that hid is worth knowing before trusting any two-path gate.** This
-script prepares a *revision* with `git worktree add`, which carries `.git` and therefore a
-populated stamp, and prepares `worktree` from a `tar` copy that excludes `.git` and stamps empty.
-Same revision down the two paths produced different binaries, so `worktree` mode -- the mode a
-developer uses on uncommitted work -- compared a stamped binary against an unstamped one and
-attributed the difference to the change under test. It reported a per-node function at 91487 to
-35884 calls for a working tree in which that function was byte-size identical with the same three
+**The two build paths are why, and the hazard is worth knowing before trusting any two-path
+gate.** This script prepares a *revision* with `git worktree add`, which carries `.git` and
+therefore a populated stamp, and prepares `worktree` from a `tar` copy that excludes `.git` and
+stamps empty. Without the neutralisation the same revision down the two paths builds two
+binaries, so `worktree` mode -- the mode a developer uses on uncommitted work -- compares a
+stamped binary against an unstamped one and attributes the difference to the change under test,
+moving a per-node function's call count where that function is byte-size identical with the same
 call sites in the same caller.
 
-Neither of the two controls available could see it. An A/A run is quiet, but only in the mode it
+Neither of the two controls available can see that. An A/A run is quiet, but only in the mode it
 runs in. A null perturbation over two revisions with identical `src/` -- a docs-only commit --
 reports IDENTICAL, because both sides get a populated stamp. **A gate with two build paths needs a
-control per path**, and this one had one control and two paths.
+control per path.**
 
 ## `tests/perfcounters.sh`
 
@@ -525,12 +529,12 @@ What the hardware actually did, base against head, at every architecture tier in
 instructions, cycles, cache misses and references, branch misses and branches, plus IPC and the
 two miss rates derived from them. It reaches what neither other axis can.
 
-**It is the only counting axis that runs above AVX2.** callgrind implements no AVX-512 and dies
-on the first instruction it does not know, so `perfbudget.sh` and `perfdecomp.sh` refuse those
+**It is the only axis that counts the bench list above AVX2.** callgrind implements no AVX-512 and
+dies on the first instruction it does not know, so `perfbudget.sh` and `perfdecomp.sh` refuse those
 tiers outright -- and those are tiers players build. `npsab.sh` builds whatever `--arch` it is
-given, but it times rather than counts and cannot resolve a small difference. The default tier
-set spans plain `x86-64` up to an AVX-512 tier; `TIERS` at the top of the script is the current
-list.
+given, but it times rather than counts and cannot resolve a small difference; `ltcab.sh --counters`
+counts at any `--arch`, on a warm game rather than the bench list. The default tier set spans plain
+`x86-64` up to an AVX-512 tier; `TIERS` at the top of the script is the current list.
 
 **Whether the default set reaches the tier a player builds is a thing to check, not to
 assume.** `x86-64-avx512icl` is a separate ARCH from `x86-64-vnni512`: it additionally enables
@@ -601,11 +605,12 @@ wrong pairings both run clean while measuring something other than what the repo
 depth defaults to 14 with `--syzygy`, matching the other two axes.
 
 **Three tables, because the whole-process figure cannot be read as a search figure.** Every
-counter here covers the whole process, and the largest single mispredict mover on this tree is
-the network reader, which runs once. So each tier prints the whole process, then startup alone
--- a probe that loads the net, maps any tablebases and quits without searching -- then the difference, paired within each round. The split is not cosmetic: on the
-bench list the whole process reads 0.86 on branch misses and the search alone reads 1.0044, so
-the entire apparent win is the loader and the search is fractionally worse.
+counter here covers the whole process, and the network reader, which runs once, can be the
+largest single mispredict mover. So each tier prints the whole process, then startup alone -- a
+probe that loads the net, maps any tablebases and quits without searching -- then the
+difference, paired within each round. The split is not cosmetic: measured on the bench list in
+August 2026, the whole process read 0.86 on branch misses and the search alone 1.0044, so the
+entire apparent win was the loader and the search was fractionally worse.
 
 **Only the instruction row of that difference is clean.** The startup probe is a separate
 process, so it pays its own cold-cache and cold-predictor cost where in the measured run that
@@ -625,9 +630,10 @@ zero, because a clamped zero reports noise as a measurement.
 Paired A/B in the regime a LONG clock reaches: a warm game, at depth.
 
 ```sh
-./tests/ltcab.sh --depths 18,20,22 --plies 100 --rounds 5 229f6339 HEAD
-./tests/ltcab.sh --comp clang --pgo --arch x86-64-avx512icl --depths 20 229f6339 HEAD
-./tests/ltcab.sh --cold --depths 20 229f6339 HEAD        # the state-value control
+base=$(git merge-base HEAD master)                    # the fork point: the same tree as HEAD
+./tests/ltcab.sh --depths 18,20,22 --plies 100 --rounds 5 "$base" HEAD
+./tests/ltcab.sh --comp clang --pgo --arch x86-64-avx512icl --depths 20 "$base" HEAD
+./tests/ltcab.sh --cold --depths 20 "$base" HEAD      # the state-value control
 ```
 
 **Every other axis on this page measures `bench`, and `bench` is a COLD search.** It probes an
@@ -638,11 +644,11 @@ written end to end and on history, pawn and correction banks those moves populat
 depth 20 to 25; and the tree it searches is far smaller per ply because the move ordering it
 inherits is already good.
 
-A per-node ratio measured in the first regime does not transfer to the second. Measured on this
-tree, replaying one 60-ply game at `Hash 16`: a warm depth-20 search needs **34,582,748** nodes
-where the same game searched cold needs **43,725,031**, and the ratio carries no trend with
-depth -- 1.42 at depth 10, 1.26 at depth 20. The cold search also slows with depth (736 knps at
-10, 668 at 18) where the warm one does not (790, 820).
+A per-node ratio measured in the first regime does not transfer to the second. Measured in
+August 2026, replaying one 60-ply game at `Hash 16`: a warm depth-20 search needed
+**34,582,748** nodes where the same game searched cold needed **43,725,031**, and the ratio
+carried no trend with depth -- 1.42 at depth 10, 1.26 at depth 20. The cold search also slowed
+with depth (736 knps at 10, 668 at 18) where the warm one did not (790, 820).
 
 **The move list is fixed input and every search is `go depth D`**, so one thread makes the node
 count a function of the position and the table alone. Two revisions that search the same tree
@@ -690,9 +696,9 @@ or save anything.
 **Absolute figures are not comparable across compilers.** The same binary pair at the same tier
 and the same node count retires materially more instructions under one compiler than the other,
 so a per-node figure is a number about a lane. Ratios within a lane are comparable; absolutes
-across lanes are not. On the identical 34,582,748-node warm tree at `x86-64-avx512icl` under
-`make profile-build`: **5611.7 instructions per node on gcc against 5233.5 on clang**, a gap of
-7.2% that no change on this branch approaches.
+across lanes are not. On the identical 34,582,748-node warm tree above, at `x86-64-avx512icl`
+under `make profile-build`, in August 2026: **5611.7 instructions per node on gcc against 5233.5
+on clang**, a gap of 7.2% that no change on this branch approaches.
 
 **Deterministic is not the same as attributable.** A ratio on those columns is a fact about the
 code AND the base it was measured on. A small diff can cross a profile-guided inlining threshold
@@ -937,14 +943,15 @@ callgrind_annotate cg.out | head -40
 not the driver. Mapping `bench` maps a cold search of an unrelated position against an empty
 table, which is the regime `tests/ltcab.sh` exists because a long clock does not reach.
 
-On this tree at depth 20 the split is roughly: NNUE two thirds of all retired instructions, of
-which the accumulator update is half again; the search node itself around a seventh; move
-picking a tenth; `do_move` a twelfth. `qsearch` and `see_ge` are each around one percent.
+Mapped in August 2026 at depth 20, the split was roughly: NNUE two thirds of all retired
+instructions, of which the accumulator update was half again; the search node itself around a
+seventh; move picking a tenth; `do_move` a twelfth. `qsearch` and `see_ge` were each around one
+percent. Re-run the command above before sizing a change on any of it.
 
-Warm at depth 20, `MovePicker::next_move` is **9.64% of retired instructions, 791.7 per node**:
-move scoring 185.5, the partial insertion sort 105.1, and the hottest single source line, the
-sort's insertion ladder, 46.2. A tenth of the program in one function, and no line inside it
-above six tenths of a percent.
+Warm at depth 20 on that map, `MovePicker::next_move` was **9.64% of retired instructions, 791.7
+per node**: move scoring 185.5, the partial insertion sort 105.1, and the hottest single source
+line, the sort's insertion ladder, 46.2. A tenth of the program in one function, and no line
+inside it above six tenths of a percent.
 
 **The map is an avx2 map, and the tier changes the answer.** callgrind implements no AVX-512, so
 a component whose code path differs above avx2 is mis-sized by it: the network's dense layers
@@ -953,10 +960,10 @@ component's share by more than half its own size. Read the map for the component
 tier-independent, and size a vector component from a hand-count against its own disassembly at
 the tier that ships.
 
-The consequence is a sizing rule. **A change confined to the search node cannot reach one
-percent of the program without deleting an eighth of everything that node does**, and the
-largest single source line there is a third of a percent. Time spent hunting inside a component
-is bounded by that component's share, and the share is one command away.
+The consequence is a sizing rule. On that map, **a change confined to the search node cannot
+reach one percent of the program without deleting an eighth of everything that node does**, and
+the largest single source line there is a third of a percent. Time spent hunting inside a
+component is bounded by that component's share, and the share is one command away.
 
 ## `tests/perfdecomp.sh`
 
@@ -1068,7 +1075,8 @@ tests/oracle_counters.py --comp gcc refish=src/stockfish fcfish=<gcc build>
 
 `upstream_oracle.sh` archives a commit, builds it under a key of commit, compiler, ARCH, make
 target and patch, and installs it only when it benches that commit's own `Bench:`. A directory
-that exists is therefore finished and never stale.
+that exists is therefore finished and never stale. A `--patch` build is the exception: it is
+installed with its bench unchecked.
 
 `oracle_profile.sh` takes an oracle's callgrind profile once and leaves it beside the binary. The
 profile is deterministic, so a second one says the same thing at fifty times the cost of the run.
