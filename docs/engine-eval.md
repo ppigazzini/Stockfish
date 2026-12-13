@@ -66,22 +66,34 @@ where the kernel applies. There the rows stay in file order: the unpack undoes e
 order `packus` needs, so `FeatureTransformer::permute_weights` moves only the biases, and moves
 the rows too only where the kernel does not apply.
 
-**There are thirty-two of everything after the transformer.** `Network` holds
-`NetworkArchitecture network[LayerStacks]` and `Network::evaluate` picks one from the piece
-count and the two queens: `(pos.count<ALL_PIECES>() - 1) / 4` is the piece-count bucket, scaled
-by four, and the low two bits say whether the side to move and its opponent each still have a
-queen. A change to the bucket formula changes which of thirty-two weight sets a position is
-evaluated by, so it is a network-format change and not a tuning tweak.
+**There is one weight set after the transformer per stored layer stack.** `Network` holds
+`NetworkArchitecture network[LayerStacks]`, and `Network::layer_stack` picks one in two steps. It
+first computes one of `RawLayerStacks` slots from four features of the position: the piece count,
+`(pos.count<ALL_PIECES>() - 1) / 4` scaled by four; two bits saying whether the side to move and
+its opponent each still have a queen; whether the pawns stand on both board halves, on one, or
+nowhere; and whether either side has two or more pieces other than pawns and king. It then maps
+that slot through `layerStackIndex`, which the net file fills: a net stores only
+`storedLayerStacks` of the slots and names, for every other slot, the stored one it falls back to.
+How many a net stores is the file's, not the code's:
 
-The selected stack's output, divided by `OutputScale`, is the whole raw evaluation:
+```sh
+printf 'eval\nquit\n' | ./src/stockfish | grep -c '^|  *[0-9]'
+```
+
+A change to the slot formula changes which weight set a position is evaluated by, so it is a
+network-format change and not a tuning tweak.
+
+The selected stack's output is the whole raw evaluation; `NetworkArchitecture::propagate` rescales
+its last layer itself, so that one unit of the trained output reads as 600.
 `FeatureTransformer::transform` writes the activations and returns no term of its own, so nothing
 reaches the evaluation except through the bucket's stack. The activations do not depend on the
 bucket, which is what lets `Network::trace_evaluate` transform once and propagate the same buffer
-through all thirty-two stacks.
+through every stored stack.
 
 ## The accumulator is the whole design
 
-The first layer is enormous -- 1024 outputs over a feature space of tens of thousands of inputs --
+The first layer is enormous -- 1024 outputs over `FeatureTransformer::InputDimensions` inputs,
+more than a hundred thousand --
 and evaluating it from scratch at every node would dominate everything else.
 
 It is never evaluated from scratch. The accumulator holds that layer's output for the current
@@ -103,7 +115,7 @@ wc -l src/engine/nnue/*.cpp src/engine/nnue/*.h src/engine/nnue/*/*.* | sort -n 
 is a `pop()`, which only decrements `size`. **Evaluation is lazy**: an accumulator is brought up to
 date only when someone asks for it, so plies pruned without being evaluated never pay.
 `find_last_usable_accumulator` walks back to the nearest usable state, which is either a computed
-one or the state just before a change that forces a refresh.
+one or the state just after a change that forces a refresh.
 
 Bringing that state forward is not a two-way choice. `AccumulatorStack::evaluate_side` picks between
 three, and `AccumulatorStack::evaluate` has a fast path when both perspectives are already computed:
@@ -115,8 +127,8 @@ flowchart TD
     B -->|no| S["evaluate_side, per perspective"]
     S --> C{"last usable accumulator<br/>computed for this side?"}
     C -->|yes| F["forward_update_incremental<br/>walk forward from it"]
-    C -->|no| H{"own king moved, piece-square block unchanged,<br/>prev ply computed, enough pieces,<br/>same board half, add_sq == SQ_NONE?"}
-    H -->|yes| HY["update_accumulator_hybrid"]
+    C -->|no| H{"try_hybrid_update: enough pieces,<br/>king square or block changed, same board half,<br/>a computed state behind it?"}
+    H -->|yes| F
     H -->|no| R["update_accumulator_refresh_cache<br/>then backward_update_incremental"]
 ```
 
@@ -137,27 +149,30 @@ set's weight rows. Do not read `KingBuckets` as the boundary: `SQ_E1` and `SQ_E2
 different buckets and both are refreshes, because the bucket is not what the predicate looks at.
 
 **The mirror is what the hybrid guard tests, and it is a different question.** The guard is
-`(int(dirtyPiece.from) & 0b100) == (int(dirtyPiece.to) & 0b100)` -- bit 2 of the square index, the
-file bit separating a-d from e-h. Each feature set carries an `OrientTBL` keyed on that bit, so a
-king crossing it flips the orientation of every threat and pawn-pair index too, and the
-already-computed threat deltas the hybrid path carries forward from the previous ply would be in
-the wrong orientation. Inside one half those deltas stay valid, so the path is available.
+`(int(oldKsq) ^ int(ksq)) & FILE_E` -- bit 2 of the square index, the file bit separating a-d from
+e-h, compared between the king square the previous state was computed under and the king square
+now. The one `OrientTBL` in `nnue_common.h`, which all three feature sets index through, is keyed
+on that bit, so a king crossing it flips the orientation of every threat and pawn-pair index too,
+and the threat deltas the hybrid path carries forward from the previous ply would be in the wrong
+orientation. Inside one half those deltas stay valid, so the path is available.
 
-**What the hybrid path actually does** (`update_accumulator_hybrid`) is start from
-`accumulators[size - 2]` -- the **previous ply**, not two back -- subtract the refresh-cache entry
-for the old king square, add the entry for the new one, apply the threat and pawn-pair deltas
-incrementally, and refresh both cache entries on the way through. Its four remaining guards:
+**What the hybrid path actually does** (`AccumulatorStack::try_hybrid_update`) is fill the state
+the walk-back stopped at from the one before it -- the **previous ply**, not two back -- by adding
+that ply's accumulation to the refresh-cache entry for the new king square and block, subtracting
+the entry for the old king square and block, and applying that ply's threat and pawn-pair deltas.
+Both cache entries are brought up to date on the way through, against the board as it stood at
+each of the two plies, and `forward_update_incremental` then carries the result to the latest
+ply. It covers a king move, castling included, and a change of block without one -- a capture of
+the opponent's queen or last heavy piece changes the block every piece-square weight row is
+chosen by. It declines, and the refresh runs instead, when:
 
-- the block the previous ply was computed under equals the block now -- a king that captures the
-  opponent's queen, or its last heavy piece, changes the block every piece-square weight row is
-  chosen by, and both cache entries the path reads were computed under the other one;
-- `accumulators[size - 2].computed[perspective]`, the previous ply it starts from;
-- `pos.count<ALL_PIECES>() >= MIN_PC_COUNT_HYBRID`, a function-local `constexpr` in
-  `evaluate_side` -- below that piece count a plain refresh is cheap enough that the extra
-  bookkeeping does not pay, which makes this an opening and middlegame optimisation;
-- `dirtyPiece.add_sq == SQ_NONE`, spelled in the source as `// excludes castling`. Castling is the
-  one king move that also places a second piece, and `types.h` says so at `DirtyPiece`:
-  *castling uses add_sq and remove_sq to remove and add the rook*.
+- the state is the stack's first, or `pos.count<ALL_PIECES>()` is below `MIN_PC_COUNT_HYBRID`, a
+  function-local `constexpr` in `try_hybrid_update` -- below that piece count a plain refresh is
+  cheap enough that the extra bookkeeping does not pay, which makes this an opening and middlegame
+  optimisation;
+- the king crossed the half boundary above, or neither the king square nor the block changed;
+- the previous ply is not computed and no computed state lies behind it under the old block --
+  where one does, the path first walks forward to the previous ply from it.
 
 **The refresh cache** (`AccumulatorCaches`) is what makes the last branch affordable. It is
 per-Worker and indexed `[block][square][colour]`, so 384 entries. Each `Entry` holds an
@@ -250,11 +265,17 @@ input -- `SqrClippedReLU` (`nnue/layers/sqr_clipped_relu.h`) alongside `ClippedR
 (`nnue/layers/clipped_relu.h`) -- so the network gets a quadratic term without a second layer. Under `USE_PAIR_ACTIVATIONS` both are produced by one `propagate_pair` call instead of
 two `propagate` calls; the values are the same either way.
 
-`src/engine/nnue/simd.h` carries the vector kernels, with an arm per ISA (`USE_AVX2`, `USE_SSE41`,
-`USE_SSSE3`, `USE_NEON`, `USE_LASX`, `USE_LSX`, and a scalar fallback). **Which arm compiles changes
-the instruction sequence but must not change the result**: every architecture in the compile matrix
-has to reproduce the same bench signature, and that is what catches a saturation or narrowing that
-behaves differently at one vector width.
+`src/engine/nnue/simd.h` carries the vector kernels, with an arm per ISA family and a scalar
+fallback. RVV has no arm there: its kernels are written out under `USE_RVV` in the files that use
+them.
+
+```sh
+grep -n '^#ifdef USE_\|^#elif USE_\|^#else' src/engine/nnue/simd.h
+```
+
+**Which arm compiles changes the instruction sequence but must not change the result**: every
+architecture in the compile matrix has to reproduce the same bench signature, and that is what
+catches a saturation or narrowing that behaves differently at one vector width.
 
 `permute_weights()` ties a kernel to the in-memory layout, not to the file. The file holds the
 weights in the network's own order, and `FeatureTransformer::read_parameters` permutes them into the
@@ -265,23 +286,18 @@ of the embedded file, not the resident transformer.
 ## `evaluate.cpp` -- from network output to a search value
 
 `Network::evaluate` returns the selected stack's output, and `Eval::evaluate` passes that raw value
-to `scale_evaluation`, which adjusts it in four steps. Read the current arithmetic from the
-functions rather than from here, because every constant in them is tuned and moves with the next
+to `scale_evaluation`, which adjusts it in three steps. Read the current arithmetic from the
+function rather than from here, because every constant in it is tuned and moves with the next
 SPSA patch:
 
 ```sh
-sed -n '/^static int simple_eval/,/^}/p;/^Value scale_evaluation(.*) {$/,/^}/p' src/engine/evaluate.cpp
+sed -n '/^static Value scale_evaluation/,/^}/p' src/engine/evaluate.cpp
 ```
 
 What survives tuning is the shape, and each step is doing something specific:
 
-- **Alignment** weighs the network against `simple_eval`, the material balance from the side to
-  move. Both are squashed into [-1024, 1024] and multiplied, so the product is positive where the
-  network agrees with the material and negative where it sees compensation the material does not.
-  Agreement moves the evaluation away from zero and disagreement pulls it towards zero: a
-  straightforward position is trusted beyond its nominal score, a compensated one short of it.
-- **The material scale** multiplies the blended value by a factor that grows with the material on
-  the board, both sides' pawns and pieces alike.
+- **The material scale** multiplies the network's value by a factor that grows with the material
+  on the board, both sides' pawns and pieces alike.
 - **The fifty-move damping** scales the value down by `pos.rule50_count()`: an advantage that cannot
   be converted before the rule draws the game is not worth its nominal value.
 - **The clamp** is `std::clamp(v, VALUE_TB_LOSS_IN_MAX_PLY + 1, VALUE_TB_WIN_IN_MAX_PLY - 1)`, which
@@ -306,8 +322,11 @@ checked against its own hash by `Detail::read_parameters`:
 | 4-7 | architecture hash | `read_parameters`, against `Network::hash` |
 | 8-11 | description length | grown against the stream, never trusted |
 | 12.. | description | -- |
+| then | `LayerStackTableHash`, then `RawLayerStacks` | `read_parameters`, each against the build's own |
+| then | stored stack count | `read_parameters`: at least 1, at most `LayerStacks` |
+| then | `RawLayerStacks` fallback entries, `u16` each | `read_parameters`: each below `RawLayerStacks` and naming a slot that falls back to itself, and those slots counting exactly the stored stacks |
 | then | `FeatureTransformer` section | its own hash word |
-| then | `NetworkArchitecture` x `LayerStacks` | one hash word each |
+| then | `NetworkArchitecture` x the stored stack count | one hash word each |
 
 The description length is the one field a reader would naively `resize()` on. It is a `u32`
 straight out of the file, so the loop in `read_header` grows the string in 4 KiB chunks and
@@ -360,9 +379,9 @@ produced it are in the comment above `read_little_endian` in `nnue_common.h`.
 
 ### Where the net comes from
 
-The default network name lives in `evaluate.h` as `EvalFileDefaultName`, the Makefile greps it out
-of that header, and `scripts/net.sh` fetches and verifies it. `EvalFile` can point at another at
-runtime, through the option's `OnChange` in `src/shell/engine.cpp`.
+The default network name lives in `evaluate.h` as `EvalFileDefaultName`, the Makefile reads it
+out of that header with `sed`, and `scripts/net.sh` fetches and verifies it. `EvalFile` can point
+at another at runtime, through the option's `OnChange` in `src/shell/engine.cpp`.
 
 How it gets into the binary depends on which binary:
 
@@ -387,8 +406,10 @@ Either way the network is in the image, and it dominates the binary's size:
 ls -l src/stockfish src/*.nnue
 ```
 
-**The engine resolves `EvalFile` relative to the working directory.** Running from anywhere but
-`src/` finds no external net and produces an unrelated but entirely plausible number.
+**A non-default `EvalFile` resolves against the working directory first**, then the binary's own
+directory, then `DEFAULT_NNUE_DIRECTORY`; the default name loads the embedded net and opens no
+file. A non-default name found nowhere is not replaced by the default: `Network::verify` prints
+its `ERROR:` lines and ends the process at the next `go`, `eval` or `bench`.
 
 ## The gates
 

@@ -1,8 +1,8 @@
 # The board
 
 `src/engine/types.h`, `src/engine/bitboard.h`, `src/engine/bitboard.cpp`, `src/engine/attacks.h`,
-`src/engine/attacks.cpp`, `src/engine/position.h`, `src/engine/position.cpp`,
-`src/engine/movegen.h`, `src/engine/movegen.cpp`.
+`src/engine/attacks.cpp`, `src/engine/zobrist.h`, `src/engine/position.h`,
+`src/engine/position.cpp`, `src/engine/movegen.h`, `src/engine/movegen.cpp`.
 
 Everything the search stands on: the value domain, square sets, attack generation, the
 mutable board, and the move generator.
@@ -15,7 +15,7 @@ Audience: board and movegen.
 |---|---|---|
 | what is a move, in bits | `types.h` | `Move` |
 | is this 16-bit word a real move | `types.h` | `Move::is_ok`, against `Move::none` / `Move::null` |
-| what does the search see as one position | `position.h` | `Position::key`, `Position::state` |
+| what does the search see as one position | `position.h` | `Position::key`, `StateInfo` |
 | what a move changes, so NNUE can follow | `types.h` | `Dirties`, `DirtyPiece`, `DirtyThreats` |
 | which squares does a slider attack | `attacks.h` | `Attacks::attacks_bb`, `Attacks::both_attacks_bb` |
 | which of my pieces may not move | `position.h` | `Position::blockers_for_king`, `Position::pinners` |
@@ -32,7 +32,9 @@ Audience: board and movegen.
 
 The board builds no table at run time. Every one it reads is `constexpr` and exists before
 `main`: `PseudoAttacks`, the slider table `DualMagics` and its rank table, the line tables
-`LineBB`, `BetweenBB` and `inverse_RayPassBB`, the Zobrist keys, and the repetition table below.
+`LineBB`, `BetweenBB` and `inverse_RayPassBB`, the Zobrist keys (`Zobrist::generate_keys` in
+`zobrist.h`, which `Zobrist::material` also reads for the material key), and the repetition
+table below.
 `Position::set` reads the line tables to compute blockers and pins, and there is no order to get
 wrong: `src/shell/main.cpp` calls no initialiser before the first position is set.
 
@@ -96,9 +98,10 @@ the one engine-to-shell include in the tree, and the sole entry in `tests/depche
 ## `bitboard.h` -- square sets
 
 A `Bitboard` is a `u64`, one bit per square, LSB = a1. Shifts and masks do the geometry:
-`shift<D>` covers the eight directions plus the two double pushes, `shift<NORTH>` is `<< 8`, and
-the file masks are what stop an east or west shift wrapping onto the far edge. Drop a mask and
-the generator produces a move from h4 to a5, and nothing downstream tests a generated move again.
+`shift(b, dir)` covers the eight directions plus the two double pushes, `shift(b, NORTH)` is
+`<< 8`, and the file masks are what stop an east or west shift wrapping onto the far edge. Drop a
+mask and the generator produces a move from h4 to a5, and nothing downstream tests a generated
+move again.
 
 `pop_lsb` is how every move loop advances, so it is written as `lsb(b)` followed by `b &= b - 1`
 and nothing else -- a `tzcnt`/`blsr` pair where the ISA has them. Anything added to it is added
@@ -109,11 +112,6 @@ bit without the index, for callers that only want the mask.
 `popcount` has the same two arms and no `#error`, so a third toolchain fails at `lsb` rather than
 at the first thing it cannot compile. `constexpr_popcount` beside them is the form a compile-time
 table can call, and `src/engine/nnue/features/full_threats.cpp` is its only caller.
-
-`constexpr_lsb` sat beside it with no caller at all. This page said so, on the grounds that a
-grep for its callers is what establishes deadness rather than a comment claiming it; upstream
-031dfeb4 then deleted it, along with the `lsb_index64` de Bruijn table only its non-intrinsic
-arm read. The grep is still the check -- it now returns nothing because the function is gone.
 
 `bitboard.cpp` holds only `Bitboards::pretty`, the ASCII dump used from a debugger.
 
@@ -216,11 +214,13 @@ recomputes less.
 sed -n '/^struct StateInfo/,/^};/p' src/engine/position.h
 ```
 
-Repetition and fifty-move detection walk the ring backwards by index,
-`(stateIdx - i) & (MAX_HIST - 1)`, and every such walk is bounded by `MAX_HIST - 1` as well as by
-the counters: a walk longer than the ring reads entries the game has already overwritten.
-`types.h` asserts that `MAX_HIST` is a power of two covering the search's depth plus the
-fifty-move window, which is what makes the bound harmless.
+Repetition detection walks the ring backwards by index, `(stateIdx - i) & (MAX_HIST - 1)`, and
+every walk is bounded by `StateInfo::repWindow`: the plies since the last capture, pawn move or
+null move, which `do_move` clamps at `MAX_HIST - 1`, because a walk longer than the ring reads
+entries the game has already overwritten. Fifty-move detection walks nothing; `is_draw` reads
+`rule50`. `types.h` asserts that `MAX_HIST` covers the search's depth plus the fifty-move window.
+That it is a power of two, which the mask depends on, is a comment beside it and is not
+asserted: a value that is not one compiles, and the mask then reads the wrong entries.
 
 A position is copied whole or not at all. `copy_from` takes the board and the ring together and
 repoints `st` into the copy's own ring; the memberwise copy it uses is private, because a plain
@@ -228,22 +228,26 @@ copy would leave both objects writing one history. `copy_state_infos` copies the
 
 ### `do_move` and `undo_move`
 
-Two overloads. The short one -- `do_move(m)` -- is for perft and for the shell
-replaying a game. The search takes the long one, which additionally carries `givesCheck` (already
-computed by the caller), the `Dirties&` NNUE record, and a `const SharedHistories*` for the
-prefetches.
+Two overloads. The short one -- `do_move(m)`, which computes `givesCheck` itself and records
+into a scratch `Dirties` -- is for perft, the shell replaying a game, the tablebase prober, and
+the search's moves that feed no evaluation: Step 6's TT look-ahead, `syzygy_extend_pv` and
+`extract_ponder_from_tt`. The node takes the long one, which additionally carries `givesCheck`
+(already computed by the caller), the `Dirties&` NNUE record, and a `const SharedHistories*` for
+the prefetches.
 
 `do_move` maintains the incremental state: the Zobrist key, the pawn/minor/non-pawn/material keys,
 the check information, and the dirty-piece record. It also issues the history prefetches from the
 point the child's keys become final -- inside `do_move` rather than at the caller, because that is
-where the lead time is longest. The transposition prefetch is the one exception: the search's own
-`do_move` issues it before the make, from `prefetch_key`, which predicts the child's key from the
-move alone and so starts the load earlier still. The history prefetches run after the side to
-move flips: the keys the correction rows are indexed by fold the side into their low bit, so a
-prefetch issued before the flip loads the neighbouring row. The correction-history prefetches are
-written out at the call site rather than wrapped in a helper: a function whose only effect is a
-prefetch has no observable effect, so the compiler may delete the call, and prefetches silently
-missing score as an *improvement* on the instruction axis ([tooling-ci.md](tooling-ci.md)).
+where the lead time is longest. The exceptions are issued by the search's own `do_move` before
+the make: the transposition prefetch, from `prefetch_key`, which predicts the child's key from the
+move alone and so starts the load earlier still, and the continuation-correction entries at
+`(ss - 1)`, `(ss - 3)` and `(ss - 5)`, which need only the moved piece and the destination. The
+history prefetches run after the side to move flips: the keys the correction rows are indexed by
+fold the side into their low bit, so a prefetch issued before the flip loads the neighbouring
+row. The correction-history prefetches are written out at the call site rather than wrapped in a
+helper: a function whose only effect is a prefetch has no observable effect, so the compiler may
+delete the call, and prefetches silently missing score as an *improvement* on the instruction
+axis ([tooling-ci.md](tooling-ci.md)).
 
 `undo_move` restores by stepping `stateIdx` back one and reversing the placement; it does not
 restore the non-copied half, which the next `do_move` recomputes.
@@ -263,8 +267,9 @@ its home slot, so a probe stops at the first slot whose distance is smaller than
 squares in the current `piecePlacement` must give the earlier state's, so a Zobrist collision
 cannot report a repetition that is not one.
 
-The table is a pure function of the Zobrist keys and `PseudoAttacks`, both `constexpr`, so it is
-generated and `static_assert`ed at compile time, with no startup order to get wrong.
+The table is a pure function of the Zobrist keys (`zobrist.h`) and `PseudoAttacks`, both
+`constexpr`, so it is generated and `static_assert`ed at compile time, with no startup order to
+get wrong.
 
 ### `see_ge` -- static exchange evaluation
 
@@ -300,11 +305,12 @@ Each piece answers for its own king in a mask:
   no knight move stays on a line.
 - **a pawn** -- `generate_pawn_moves` builds three masks from `blockers_for_king(Us)`: a pinned pawn
   pushes only on its king's file and captures only along its king's diagonal or anti-diagonal
-  (`diag_bb`, `antidiag_bb`), en passant included.
+  (`Attacks::diag_mask_bb`, `Attacks::antidiag_mask_bb`), en passant included.
 - **the king** -- its targets lose `threats_by(ALL_PIECES)`, the squares the side not to move
-  attacks. `set_extra_bitboards` computes them with that king removed from the occupancy, so a king
-  in check cannot step back along the checking ray: with the king in the occupancy the ray stops at
-  the king and the square behind it reads as safe.
+  attacks. `compute_threats`, run by the first `threats_by` after `set_extra_bitboards` clears
+  them, computes them with that king removed from the occupancy, so a king in check cannot step
+  back along the checking ray: with the king in the occupancy the ray stops at the king and the
+  square behind it reads as safe.
 - **castling** -- emitted with the quiets only, so never in check, and only when the path is empty,
   no square of `between_bb(ksq, to)` -- the king's destination included -- is threatened, and the
   castling rook is not a blocker for its own king.
@@ -337,9 +343,11 @@ captured pawn stands beside it can still uncover that king along the rank. Nothi
 tests for it. What keeps that capture off the list is that **`st->epSquare` is only ever written
 when a legal en-passant capture exists.** Both writers do that check: `Position::set` walks every
 attacking pawn and clears the square unless one of them can capture without exposing its king, and
-`do_move` sets it after a double push only when a capturing pawn is not a blocker for the enemy
-king, or lies on the line from the enemy king through the new en-passant square -- judged on the
-blockers of the position before the push, where the captured pawn was not yet on the rank.
+`do_move` sets it after a double push only when the push uncovers no check on the enemy king --
+the pushed pawn was not a blocker for it, or stood on its file -- and a capturing pawn is not a
+blocker for that king, or lies on the line from the king through the new en-passant square --
+judged on the blockers of the position before the push, where the captured pawn was not yet on
+the rank.
 
 ```sh
 grep -n 'epSquare *=' src/engine/position.cpp
@@ -383,8 +391,8 @@ pass through each other's squares. A castling move is encoded as **king takes ow
 unambiguous where "king moves two squares" is not.
 
 `move_to_uci(m, chess960)` is where that meets the outside world: with `chess960` false it
-rewrites the destination to the king's file, because that is the only form a non-Chess960 GUI
-accepts.
+rewrites the destination to the king's own destination, on the g- or c-file, because that is the
+only form a non-Chess960 GUI accepts.
 
 This is why `tests/perft.sh` carries Chess960 rows: standard-chess castling hides an entire class
 of bug, and the same FEN means two different positions under the two dialects.

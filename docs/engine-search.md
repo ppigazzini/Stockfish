@@ -15,7 +15,7 @@ Audience: search.
 
 | question | file | symbol |
 |---|---|---|
-| what one node does, in order | `search.cpp` | `Worker::search<NodeType>`, 21 numbered Steps |
+| what one node does, in order | `search.cpp` | `Worker::search<NodeType>`, its numbered Steps |
 | what a node remembers about its ancestors | `search.h` | `Stack`, addressed `(ss - n)` |
 | how deep does a late move get searched | `search.cpp` | `Worker::reduction(improving, depth, moveCount)` |
 | what the root loop does between iterations | `search.cpp` | `Worker::iterative_deepening` |
@@ -95,9 +95,10 @@ what makes the stored number reusable.
 Every table is a **gravity** table, and one operator is the whole mechanism:
 
 ```cpp
-void operator<<(int bonus) {
+void operator<<(int bonus) { update(*this, bonus); }
+
+void update(int val, int bonus) {
     int clampedBonus = std::clamp(bonus, -D, D);
-    T   val          = *this;
     *this            = val + clampedBonus - val * std::abs(clampedBonus) / D;
 }
 ```
@@ -139,10 +140,10 @@ folded away; anything else means it is back, as it is with `ConthistStep::scale`
 |---|---|
 | `ButterflyHistory` | colour, from-to |
 | `LowPlyHistory` | ply, up to `LOW_PLY_HISTORY_SIZE`, and from-to |
-| `CapturePieceToHistory` | moving piece, destination, captured type |
+| `CapturePieceToHistory` | moving piece, destination, whether the destination is attacked, captured type |
 | `PieceToHistory` (a continuation plane) | moving piece, destination |
 | `PawnHistoryEntry` / `PawnHistory` | one plane per pawn-key row; then piece, destination |
-| `UnifiedCorrectionHistory` | a key row, then colour, giving one `CorrectionBundle` |
+| `UnifiedCorrectionHistory` | a key row, giving one `CorrectionBundle` |
 | `PieceToCorrectionHistory` / `ContinuationCorrectionHistory` | moving piece and destination, and a plane of those per previous move |
 | `TTMoveHistory` | a single entry |
 
@@ -153,10 +154,12 @@ declaration rather than from here:
 grep -nE 'using [A-Za-z]+History' src/engine/history.h
 ```
 
-The four correction counters share one `CorrectionBundle` per row, and `SharedHistories` hands out
-the **counter** rather than the row: `pawn_correction(pos)`, `minor_piece_correction(pos)`,
-and `nonpawn_correction<c>(pos)`, which is templated on the colour whose key selects the row
-and so yields the remaining two counters. Each picks the key and the field in one place, so a
+The correction counters share one `CorrectionBundle` per row -- two pawn counters, chosen by
+whether a queen is on the board, a minor-piece counter and one non-pawn counter per colour -- and
+`SharedHistories` hands out the **counter** rather than the row: `pawn_correction(pos)`, which
+picks its pawn counter by the queens, `minor_piece_correction(pos)`, and
+`nonpawn_correction<c>(pos)`, which is templated on the colour whose key selects the row and so
+yields the remaining two counters. Each picks the key and the field in one place, so a
 caller cannot pair one key's row with another key's field. `Position::do_move` prefetches the four
 counters, the pawn one at both of its candidates, written out at the call site.
 
@@ -273,7 +276,7 @@ compile matrix is the whole proof ([tooling-ci.md](tooling-ci.md)).
 
 The `skipQuiets` flag is a member `next_move` re-reads on every call rather than an argument fixed
 at construction, because the search sets it mid-node through `MovePicker::skip_quiet_moves`, called
-from Step 14, and the picker has to honour that from the next call on. It is monotone -- only ever
+from Step 15, and the picker has to honour that from the next call on. It is monotone -- only ever
 set -- which is what lets `BAD_CAPTURE` decide whether `endGenerated` was written by a `QUIET_INIT`
 that may have been skipped.
 
@@ -297,8 +300,9 @@ pool. That is the same rule `shell/engine.h` states for the option snapshot, for
 and it is a third constraint on declaration order in that file.
 
 The shape is affordable because of where the seams sit on the clock. Only the tablebase source is
-on the node path; the worker set is second, at one node in 512 through `check_time`; the other five
-are setup or info-line cadence. A seam whose cadence is a search rather than a node costs nothing
+on the node path. The clock is next, at one node in 512 through `check_time` unless `nodestime`
+stands in for it, and the worker set is read there only under `nodestime` or a node limit; the
+other four are setup or info-line cadence. A seam whose cadence is a search rather than a node costs nothing
 measurable however it is reached.
 
 **A worker is legal before a network exists.** `Engine` sizes the pool while `EvalFile` is still
@@ -442,15 +446,15 @@ re-search reports when `mainThread && multiPV == 1 && nodes > NODES_LIMIT_OUTPUT
 reached quickly at the start of a search and some GUIs do not cope with the volume.
 
 **The between-iterations time decision lives here, not in `timeman.cpp`.** `tm.optimum()` is
-multiplied by four factors computed in this function, and the product is compared against
-`min(totalTime, tm.maximum())`:
+multiplied by four factors computed in this function into `totalTime`, and `elapsed()` is compared
+against `min(totalTime, tm.maximum())`:
 
 | factor | reads | direction |
 |---|---|---|
-| `fallingEval` | `bestPreviousAverageScore`, `iterValue[iterIdx]` against `bestValue` | a falling evaluation buys time |
+| `fallingEval` | `bestPreviousAverageScore`, `iterValue[iterIdx]` against `rootMoves[0].score` | a falling evaluation buys time |
 | `reduction` | `timeReduction` from `rootDepth - lastBestMoveDepth` | a best move stable across iterations sells it back |
 | `bestMoveInstability` | `totBestMoveChanges` pooled over all workers | best-move churn buys time |
-| `highBestMoveEffort` | `rootMoves[0].effort` as a fraction of `nodes` | a move that already owns the tree has little left to displace it |
+| `highBestMoveEffort` | `rootMoves[0].effort` as a fraction of `totalEffort`, the main worker's `nodes` once the first PV line is searched | a move that already owns the tree has little left to displace it |
 
 The pooled divisor is `std::max<usize>(1, workers)` and the floor is load-bearing: the worker-set
 seam's own default reports zero, and a zero makes the factor NaN, then `totalTime` NaN, and then
@@ -518,8 +522,8 @@ What each pruning rule assumes, since that is what decides when it is unsound:
   node takes a constant off it before the move-specific terms.
 
 **The static evaluation is corrected before any of this.** Correction-history tables record how far
-the evaluation of positions sharing a pawn structure, a minor-piece configuration or a non-pawn
-material count has historically been from what the search actually found, and the node starts from
+the evaluation of positions sharing a pawn structure, a minor-piece configuration or one side's
+non-pawn piece placement has historically been from what the search actually found, and the node starts from
 the corrected value; `correction_value` in `search.cpp` is the one place the five terms are weighed.
 
 `qsearch` is the same shape in 10 Steps: stand-pat, then captures and promotions only, until the
@@ -611,8 +615,8 @@ do to them.
 
 **It drives the engine through `expect`, and exits 2 when `expect` is absent.** The
 comparison is a pipeline ending in `awk`, so the pipeline's status is `awk`'s: with no
-interpreter, `grep` matched nothing, `awk` rejected nothing, and the script printed
-`reprosearch testing OK`. A round that reports no node counts now fails for the same reason.
+interpreter, `grep` would match nothing, `awk` would reject nothing, and the script would print
+`reprosearch testing OK`. A round that reports no node counts fails for the same reason.
 Exit 2 is SKIPPED and proves nothing -- `tests.yml` installs `expect`, so the merge lane
 still runs it, but a local run on a box without it establishes nothing about `ucinewgame`.
 
@@ -625,9 +629,10 @@ Fuzz the search **in-process**, against engine objects only, under ASan and UBSa
 ./tests/fuzzsearch.sh --seconds 600 --corpus .fuzz-corpus-search   # keep what it learns
 ```
 
-A different instrument from `tests/fuzz.py`'s harnesses ([tooling-ci.md](tooling-ci.md)), not a fourth one of them. Those drive the
-shipped binary's stdin, so a mutation spends most of its budget in the command parser -- the
-table above says so of `uci` outright. This one puts nothing between libFuzzer and the node
+A different instrument from `tests/fuzz.py`'s four harnesses ([tooling-ci.md](tooling-ci.md)),
+not a fifth one of them. Those drive the shipped binary's stdin, so a mutation spends most of its
+budget in the command parser -- [tooling-ci.md](tooling-ci.md)'s harness table says so of `uci`
+outright. This one puts nothing between libFuzzer and the node
 body, and it is the only fuzzing in the tree that runs under sanitizers.
 
 **The input is a walk, not a position.** Each byte selects one of the legal moves available, so
