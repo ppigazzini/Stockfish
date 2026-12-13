@@ -68,8 +68,9 @@ cd src && ../tests/signature.sh <reference>
 **Read the reference from the commit record, never from memory or from a page here** -- it
 moves with every functional commit, which is why `docslint` refuses a page that quotes it.
 
-`tests.yml`, `arm_compilation.yml`, `wasm_compilation.yml`, `universal_compilation.yml` and
-`platformbattery.yml` each invoke it after every architecture they build:
+`tests.yml`, `avx2_compilers.yml`, `arm_compilation.yml`, `wasm_compilation.yml`,
+`universal_compilation.yml` and `platformbattery.yml` each invoke it after every architecture or
+compiler they build, and `msvc.yml` after the one of its two a runner can execute:
 
 ```sh
 grep -c signature.sh .github/workflows/*.yml
@@ -137,9 +138,8 @@ writes, names the commit each tag resolved to when it was locked and the reposit
 an action another action calls included. The runner runs that commit and refuses one only a
 fork carries. `docs.yml` runs `gh actions-lock --verify` beside this gate, so a `uses:` with no
 entry, or a tag moved off its commit, fails there. Nobody edits the file by hand. That check is
-the network half this gate used to carry -- a SHA pin against the tag its comment claimed, with
-a cache of resolved tags and a count of unanswered API calls so a rate limit could not read as
-a verdict -- now asked by GitHub's own checker.
+the network half of the question, asked by GitHub's own checker, so this gate makes no API call
+and has no rate limit to mistake for a verdict.
 
 What the gate keeps needs no network:
 
@@ -147,10 +147,9 @@ What the gate keeps needs no network:
   pin has gone stale. A major tag like `@v7`, or a branch, moves with the action's next
   release, so the commit locked for it falls off it and the lock check reddens on someone
   else's schedule;
-- **one action, one version** across the tree. This is the one that was missing: `actions/cache`
-  sat at v4.2.0 in one workflow and v6.1.0 in two others, and the tree said nothing. It
-  surfaced as a Node 20 deprecation warning on a runner -- a message from GitHub about their
-  schedule rather than a check of ours;
+- **one action, one version** across the tree. Without it two releases of one action sit in two
+  workflows and nothing in the tree says so until a runner deprecates the older one's runtime --
+  a message from GitHub about their schedule rather than a check of ours;
 - **a deadline on every job** that can carry one, and **a permission floor on every workflow**.
 
 **Being the latest release is deliberately not gated.** It is true until the action's next
@@ -216,10 +215,12 @@ row counts for its script when the row name is the stem or begins with it, so `d
 covers `depcheck.sh`; that is how one script takes several rows without several excuses.
 
 What is excused, each with the reason it cannot fail on its own: a report that
-exits 0 for any ratio (`npsab.sh`, `npsthreads.sh`, `perfcounters.sh`, `perfdecomp.sh`), the
-aggregation half another gate invokes rather than runs, the zone table, `testing.py`, which
-`instrumented.py`'s row already covers, `match.sh`, whose planted defect would be scored by the
-same clock the box perturbs -- and this script, which cannot be its own negative control.
+exits 0 for any ratio (`npsab.sh`, `npsthreads.sh`, `ltcab.sh`, `perfcounters.sh`,
+`perfdecomp.sh`, `oracle_counters.py`), the halves another gate invokes rather than runs, the
+upstream oracle's build and profile scripts, which carry their own refusal, the zone table,
+`testing.py`, which `instrumented.py`'s row already covers, `match.sh`, whose planted defect
+would be scored by the same clock the box perturbs -- and this script, which cannot be its own
+negative control.
 
 ## `tests/lanecheck.sh`
 
@@ -260,21 +261,21 @@ equals it. **A different version is a SKIP, not a verdict**, and so is no shellc
 `resources/` is searched before `PATH`, because a distro shellcheck is whatever the image
 happened to ship.
 
-**Every claim this branch makes is decided by hand-written bash**, and until this gate landed no
-tool had read a line of it:
+**Every claim this branch makes is decided by hand-written bash**, and this gate is the only
+tool that reads it:
 
 ```sh
 cat tests/*.sh scripts/*.sh | wc -l
 ```
 
-The pre-commit config lints, formats and type-checks the Python; the language the gates are
-actually written in had nothing.
+The pre-commit config lints, formats and type-checks the Python; this is the same for the
+language the gates are actually written in.
 
 **Scope is by authorship, not by directory, and the rule maintains itself.** `tests/` and
 `scripts/` hold upstream's scripts as well as this branch's, and fixing a style finding in a
 file the branch has never touched buys nothing and costs a rebase conflict forever. But
-"upstream file" is the wrong line: the branch has already modified four of the five upstream
-scripts that had findings, so the conflict is already being paid there. So a script is in scope
+"upstream file" is the wrong line: the branch edits upstream scripts too, `tests/signature.sh`
+among them, so the conflict is already being paid there. So a script is in scope
 unless it is **byte-identical to the fork point** -- and a script absent from the fork point is
 in scope by definition, because the branch created it. The excuse evaporates the moment the
 branch touches the file, nothing is listed by name, and nothing has to be maintained.
@@ -340,14 +341,14 @@ on purpose is the stimulus.
 
 The `tb` harness matters most because its bad outcome is not a crash. An index computed one off
 returns a **confident wrong verdict** the search believes, so "did not crash" is not the
-property that matters there -- and so no harness stops at liveness.
+property that matters there -- and so the `tb` harness does not stop at liveness.
 
-Each takes a **reference from the clean input first**, and compares against it:
+`tb` and `net` take a **reference from the clean input first**, and check against it:
 
 | harness | the property, beyond surviving |
 |---|---|
-| `tb` | after a corrupt table has been probed, a probe of a table the mutation did NOT touch must return exactly what the clean corpus returned. One table's corruption reaching another's verdict is the search believing a reader that lost track of which bytes belonged to what. |
-| `net` | a corrupt network must be refused, not loaded. Reporting an evaluation that differs from the shipped net's, with no error, is the engine passing off a corrupt network as an opinion. |
+| `tb` | after a corrupt table has been probed, a probe of a table the mutation did NOT touch must still hit it -- `tbhits` above zero. Zero there is one table's corruption reaching another's parse, or the reader's shared state left wrong. The move is not compared: these positions are decided by the tables, so the choice among equally ranked moves falls to a search that inherits the session's table and histories. |
+| `net` | a network whose header is corrupt must be refused -- `ERROR` lines and no evaluation -- and a refused network must not be evaluated from at all. Past the header the weights carry no integrity field, so a decoded corrupt weight is a different network and a different evaluation is the right answer; the claim there is that an engine which accepted the net still produces a `bestmove`. |
 
 **`tb` probes twice per iteration, and only the second probe carries a claim.** A table is
 mapped at first probe, so the only way to put the mutated bytes through the parser is to probe
@@ -356,16 +357,14 @@ nothing. The Syzygy format has no integrity field, the mutated bytes *are* the c
 values for that material, and a reader that decodes them perfectly returns a different move
 than the clean table did.
 
-That is not a theory. The harness asserted the opposite for its whole life and never showed it,
-because the crashes below fired first; with those closed, it reported a "wrong verdict" about
-once every twenty iterations, every one of them a correct read of bytes the harness had itself
-changed. **A property no implementation can satisfy is not a check, it is a scheduled false
-alarm** -- the same objection this page makes to the `tb` lane it dropped.
+That is not a theory: a claim on the first probe's answer goes red about once every twenty
+iterations, every one of them a correct read of bytes the harness itself changed. **A property
+no implementation can satisfy is not a check, it is a scheduled false alarm.**
 
 So the first probe is the stimulus, judged on liveness alone, and the second reads an untouched
-table and is judged on its answer. What that leaves uncovered is worth stating rather than
-asserting away: **nothing in this tree can tell a correctly-read corrupt table from an
-incorrectly-read one**, and with no checksum in the format nothing can. What a corrupt table
+table and is judged on whether it still hits it. What that leaves uncovered is worth stating
+rather than asserting away: **nothing in this tree can tell a correctly-read corrupt table from
+an incorrectly-read one**, and with no checksum in the format nothing can. What a corrupt table
 must not do is crash, hang, or contaminate a neighbour, and those three are what is checked.
 
 The reference is what makes these checkable at all: without it there is no way to tell a
@@ -373,10 +372,11 @@ refused input from an accepted one that lies, because both leave the engine aliv
 print a number. It also means a harness that cannot obtain its reference stops with a rig
 fault rather than reporting the whole run clean.
 
-The `net` property passes because the loader validates: corrupt a net's weights and the engine
-answers `ERROR: Network evaluation parameters compatible with the engine must be available` and
-does not load it. That is the engine being correct, not the check being weak, and the check is
-what tells the two apart.
+The `net` header property passes because the loader validates the header: flip a bit in it and
+the engine answers `ERROR: Network evaluation parameters compatible with the engine must be
+available` and does not load the file. A flipped bit in the description, free text the reader
+keeps and never checks, is accepted with the evaluation unmoved. That is the engine being
+correct, not the check being weak, and the check is what tells the two apart.
 
 **The seed prints first, and every finding prints the seed that produced it.** A fuzz run whose
 failure cannot be replayed is an anecdote.
@@ -399,10 +399,11 @@ non-zero status as a failure, so `shell-lint` maps `shellcheck.sh`'s exit 2 back
 SKIP; a commit on a box with no pinned shellcheck therefore passes a hook that linted nothing.
 `docs.yml` is what cannot be fooled that way, because it installs the pin first.
 
-`pyproject.toml` holds the `ruff` and `ty` configuration and declares the dependency the gates
-need. The lint set is curated rather than `ALL`: these are operator tools, so `print` IS their
-output and `subprocess` IS their job, and a rule family the tools violate by design would force
-`--exit-zero` -- an advisory hook is a laundered gate.
+`pyproject.toml` holds the `ruff` and `ty` configuration and declares the `docs` group, whose PyYAML
+`tests/site.py` reads; no other gate needs a third-party package. The lint set is curated rather
+than `ALL`: these are operator tools, so `print` IS their output and `subprocess` IS their job, and
+a rule family the tools violate by design would force `--exit-zero` -- an advisory hook is a
+laundered gate.
 
 Two scopes are narrowed on purpose, and both are named rather than left to be discovered.
 `ty` skips `tests/instrumented.py` and `tests/testing.py`: its diagnostics there are unannotated
@@ -415,27 +416,25 @@ f-strings. Editing a regex to satisfy a line limit is how a gate quietly stops m
 pins. A different major reformats the whole tree to its own house style, rewriting files nobody
 touched. `make format` refuses outright without the pinned major, so the hook's guard chooses what
 happens instead of that refusal: a loud SKIP rather than a failed commit. It weakens nothing: no
-CI lane checks the format, because upstream removed its formatter workflow and applies the format
-when merging.
+CI lane checks the format, and upstream applies the format when merging.
 
 ## CI
 
 **Column two names every script under `tests/` that the workflow invokes, and `docslint.sh`
-holds it to the YAML.** A row that falls a gate behind is the failure this page describes two
-sections down -- a list that drifts by one entry reads exactly like one that has not -- so it is
-welded rather than proofread. A workflow that runs no gate names none, and that is the honest
-entry for every one that builds, publishes or re-runs rather than checks.
+holds it to the YAML.** A row that falls a gate behind reads exactly like one that has not, so
+the table is welded rather than proofread. A workflow that runs no gate names none, and that is
+the honest entry for every one that builds, publishes or re-runs rather than checks.
 
 | Workflow | Gates |
 |---|---|
 | `stockfish.yml` | the umbrella: calls the rest, and runs nothing itself |
-| `refish.yml` | this branch's umbrella, calling the same reusable lanes; `negative_control.sh` is its alone |
+| `refish.yml` | this branch's umbrella, calling the same reusable lanes but `msvc.yml`; `negative_control.sh` is its alone |
 | `tests.yml` | the compile matrix: every platform/compiler configuration in its `config:` list, several architectures each, running `signature.sh`, `perft.sh` and `reprosearch.sh` |
 | `sanitizers.yml` | three jobs: `instrumented.py` under TSan, UBSan, valgrind, valgrind-thread, uninstrumented and glibcxx assertions; then `malformed.sh` and `tbpv.py`, one job each, the last over the corpus `tbfetch.sh` writes |
-| `matetrack.yml` | mate-finding over a position suite, then `instrumented.py --none` |
+| `matetrack.yml` | `instrumented.py --none` as a basic check, then mate-finding over a position suite |
 | `games.yml` | a short self-play match on a debug build; fails on an assertion or a disconnect |
 | `avx2_compilers.yml` | a compiler sweep at one architecture, each compiler benching `signature.sh` |
-| `msvc.yml` | upstream's MSVC lane: `cl` at avx2 and avx512icl, `signature.sh` on the first -- a runner cannot execute AVX-512, so the second is build-only |
+| `msvc.yml` | upstream's MSVC lane: `cl` at avx2 and avx512icl, `signature.sh` on the first -- a runner cannot execute AVX-512, so the second is build-only. Only `stockfish.yml` calls it |
 | `arm_compilation.yml`, `universal_compilation.yml`, `wasm_compilation.yml` | the remaining targets, each benching `signature.sh` |
 | `iwyu.yml` | `iwyu.sh` in native mode, which is the only mode with an absolute verdict |
 | `codeql.yml` | static analysis; it runs no gate under `tests/` |
@@ -446,31 +445,34 @@ entry for every one that builds, publishes or re-runs rather than checks.
 | `golden.yml` | `optiondefaults.sh`, then `golden.sh` against the corpora `tbfetch.sh --men 4` and `--men 5` fetch, the second best effort, then `liveness.sh` |
 | `docs.yml` | `docslint.sh`, `lanecheck.sh`, `shellcheck.sh`, `buildcoverage.sh`, `depcheck.sh`, `actionpins.sh` and `gh actions-lock --verify`, `anchor.sh`, then `linkcheck.sh` and `enginelink.sh` |
 | `fuzz.yml` | nightly: all four `fuzz.py` harnesses -- `uci`, `tb`, `net`, `shm` -- one job each, then `fuzzsearch.sh`, over the corpus `tbfetch.sh` writes |
-| `platformbattery.yml` | the functional battery on Linux arm64 and Windows arm64: `signature.sh` on both, `uci_driver.py`, `instrumented.py` and `malformed.sh` on Linux only, over the corpus `tbfetch.sh` writes |
+| `platformbattery.yml` | the functional battery on Linux arm64 and Windows arm64: `signature.sh` and `uci_driver.py` on both, `instrumented.py` and `malformed.sh` on Linux only, over the corpus `tbfetch.sh` writes |
 | `site.yml` | **the documentation site**, on a push to `refish` or `github_ci`: `site.py` refuses an `llms.txt` manifest apart from the nav or the index table and writes `site-src/`, then `zensical build --strict` builds it, failing on a dead link, a missing anchor or a page off the nav; a push to `refish` deploys it to GitHub Pages ([writing.md](writing.md)) |
 
-Both umbrellas fail fast, in the order upstream's 08e3ce59c gives `stockfish.yml`: every heavy
-lane needs `avx2_compilers.yml` and `iwyu.yml` to pass first, so a tree that does not build or
-include cleanly stops in minutes. `docs.yml` and the negative control read the tree and start at
-once.
+Both umbrellas fail fast, in the order upstream's `08e3ce59c` "speedup CI" gives
+`stockfish.yml`: every heavy lane needs `avx2_compilers.yml` and `iwyu.yml` to pass first, so a
+tree that does not build or include cleanly stops in minutes. `docs.yml` and the negative
+control read the tree and start at once.
 
 **`docs.yml` also audits the workflows themselves** with `uvx zizmor==1.33.0 .github/`: template
 injection, persisted credentials, over-broad permissions, unpinned actions and dangerous
 triggers, reading the lockfile so a tag it locks counts as pinned, with the job token for the
-online audits. No
-`${{ }}` expression is spliced into a `run:` script -- a dispatch input, a matrix value or a step
-output reaches its command through `env:` -- and every reusable lane is called as
-`$/.github/workflows/<name>.yml`, the self-repository form. [`.github/zizmor.yml`](../.github/zizmor.yml)
-names the findings this tree keeps, each with its reason: `rerun.yml`'s `workflow_run` trigger,
-which checks out nothing and reads only job conclusions, and the two
-`softprops/action-gh-release` steps of the release plumbing, which run only on
-official-stockfish and so could not be exercised here if rewritten. The version is pinned so a
+online audits. No dispatch input and no step output is spliced into a `run:` script -- each reaches
+its command through `env:`; what a script does splice is a matrix value, a commit SHA, the
+repository name or the workspace path, none of them free text from the triggering event -- and every
+reusable lane is called as `$/.github/workflows/<name>.yml`, the self-repository form.
+[`.github/zizmor.yml`](../.github/zizmor.yml) names the findings this tree keeps, each with its
+reason: `rerun.yml`'s `workflow_run` trigger, which checks out nothing and reads only job
+conclusions, and the two `softprops/action-gh-release` steps of the release plumbing, which run only
+on official-stockfish and so could not be exercised here if rewritten. The version is pinned so a
 zizmor release cannot redden an unchanged tree; run the same command locally.
 
-**Every job names its runner image**, never a `-latest` alias, so no image moves under a lane:
-the five that used one -- `refish.yml`'s matrix step, `avx2_compilers.yml`, `wasm_compilation.yml`,
-`codeql.yml` and `msvc.yml` -- name `ubuntu-26.04` and `windows-2025`, the images those aliases
-boot today. The `ubuntu-22.04` rows elsewhere are upstream's own pins and stay. The two
+**Every job but one names its runner image** rather than a `-latest` alias, so no image moves
+under a lane: where upstream writes the alias -- `avx2_compilers.yml`, `wasm_compilation.yml`,
+`codeql.yml` and `msvc.yml` -- this tree names `ubuntu-26.04` and `windows-2025`, the images
+those aliases boot today, and `refish.yml`'s matrix step names `ubuntu-26.04` too. The one is
+`iwyu.yml`, which keeps upstream's `ubuntu-latest`: its job runs inside upstream's `iwyu-17`
+container, so the alias moves the host under the toolchain rather than the toolchain. The
+`ubuntu-22.04` rows elsewhere are upstream's own pins and stay. The two
 Apple-silicon jobs, the `macOS 26 Apple Clang M1` test row and the macOS universal build, name
 `macos-26` rather than upstream's `macos-15`: on one day the `macos-15` arm64 pool placed one of
 ten jobs while `macos-26` placed every sibling port's macOS lane in the same hours, and a job either
@@ -479,12 +481,16 @@ failure was a job no runner picked up. The Linux
 universal builds keep upstream's `ubuntu-22.04`, so the binaries keep its glibc floor, and take
 GCC 15 from the toolchain PPA -- but from the Actions cache once one run has fetched it, since the
 PPA answers 503 for long stretches, with a cold cache retrying apt and the whole install.
-`egor-tensin/setup-gcc` made one `apt` attempt it did not check, so a PPA 503 failed the job one
-step later. `sanitizers.yml`'s malformed-table job caches its 3-man corpus under the key
-`platformbattery.yml` uses, so the tablebase mirror is needed only on a cold cache: nine of
-`malformed.sh`'s fixtures are bytes of real tables, and the gate fails when they cannot run.
-The Android jobs retry `sdkmanager`'s NDK install, which downloads from Google once and does
-not retry, and count it done only when the NDK's `clang` is there.
+Upstream's `egor-tensin/setup-gcc` step makes one `apt` attempt and does not check it, so a PPA
+503 fails the job one step later. `sanitizers.yml`'s malformed-table job caches its 3-man
+corpus under the key `platformbattery.yml` uses, so the tablebase mirror is needed only on a
+cold cache: nine of `malformed.sh`'s fixtures are bytes of real tables, and the gate fails when
+they cannot run. The Android jobs retry `sdkmanager`'s NDK install, which downloads from Google
+once and does not retry, and count it done only when the NDK's `clang` is there. Upstream's six
+cache saves -- Homebrew, `qemu-user`, matetrack's tables and the syzygy test data -- run only on
+the repository's default branch, which is `master` upstream and `refish` here: a pull request
+saves nothing, and a cold cache is paid by the next push to `refish`, inside `tests.yml`'s
+90-minute deadline.
 
 **`arm_compilation.yml` and `universal_compilation.yml` take a `publish` input, and `refish.yml`
 passes false.** Both end by uploading a (pre)-release artifact, and this branch calls no release
@@ -506,18 +512,19 @@ the others beside it.
 `tests/perft.sh` and `tests/reprosearch.sh` run at exactly one step of `tests.yml`, gated on
 the 64-bit configurations, after an avx2 build.
 
-**That step is x86-64 Linux and nothing else, which is what `platformbattery.yml` is for.** The
-compile matrix runs `signature.sh` on Windows arm64, Windows Mingw-w64, macOS, Android, ppc64
-and loongarch64, so the bench anchor already travels; movegen, search reproducibility, the UCI
-surface and the malformed-table refusal did not. The battery carries the movegen and the
-reproducibility check through `tests/uci_driver.py`, which speaks UCI directly, needs no
-`expect`, and is plain subprocess pipes -- which is what makes it portable at all.
+**That step is x86-64 and nothing else -- Linux, Intel macOS and Mingw-w64 -- which is what
+`platformbattery.yml` is for.** The compile matrix runs `signature.sh` on Windows arm64, Apple
+silicon, Android, ppc64 and loongarch64 too, so the bench anchor travels off x86-64; movegen,
+search reproducibility, the UCI surface and the malformed-table refusal travel only through the
+battery. It carries the movegen and the reproducibility check through `tests/uci_driver.py`,
+which speaks UCI directly, needs no `expect`, and is plain subprocess pipes -- which is what
+makes it portable at all.
 
 **Two checks stop at the Linux target and the reasons differ.** `malformed.sh` builds under
 AddressSanitizer and UBSan and Mingw-w64 ships no runtime for either. `instrumented.py` is
-upstream's harness and no lane has ever run it off Linux, so putting it on a new target in the
-same commit that adds the target would leave two things to explain if it went red. Both are
-stated in the lane rather than left as silent gaps.
+upstream's harness and no lane runs it off Linux, so a red run on Windows arm64 would leave the
+harness and the target both to explain. Both are stated in the lane rather than left as silent
+gaps.
 
 It runs on two arm64 targets rather than a wide matrix because it is answering one question --
 does this engine SEARCH correctly off x86-64 -- and because the three subsystems this branch
@@ -529,21 +536,26 @@ construction, so a second host's numbers would not pool with the first's.
 
 A gate runs only if something can start the workflow that names it. **Two** entry points fan
 out: `stockfish.yml` for the branches upstream builds and `refish.yml` for this one.
-`codeql.yml` triggers itself, and `fuzz.yml` hangs off a cron. Every
-other workflow declares `workflow_call`, so it runs when an umbrella calls it and never
-otherwise -- `docs.yml`, `golden.yml`, `perfbudget.yml` and `platformbattery.yml` add a
-`workflow_dispatch` on top, which `lanecheck.sh` deliberately does not count, because a lane
-only a human can click gates no change.
+`codeql.yml` and `site.yml` trigger themselves, `fuzz.yml` hangs off a cron, `rerun.yml` off a
+finished Refish run, and `official_release.yml` off a manual dispatch alone. Every other
+workflow declares `workflow_call`, so it runs when an umbrella calls it and never otherwise --
+`docs.yml`, `golden.yml`, `perfbudget.yml` and `platformbattery.yml` add a `workflow_dispatch`
+on top, which `lanecheck.sh` deliberately does not count, because a lane only a human can click
+gates no change.
 
-The two umbrellas call the same reusable lanes, and the difference between them is three jobs:
-`refish.yml` adds `platformbattery.yml` and the static half of `negative_control.sh`, and omits
-the release plumbing -- `Prerelease` and the two `upload_binaries.yml` jobs -- which publishes
-artifacts rather than checking anything and self-excludes on a fork anyway.
+The two umbrellas call the same reusable lanes but one: `refish.yml` adds `platformbattery.yml`
+and the static half of `negative_control.sh`, and omits `msvc.yml` and the release plumbing --
+`Prerelease`, the two `upload_binaries.yml` jobs and `PublishPrerelease` -- which publishes
+artifacts rather than checking anything and self-excludes on a fork anyway. **`msvc.yml` is a
+gap, not plumbing**: `stockfish.yml` is filtered to `master` and `tools`, so nothing starts the
+MSVC lane on this branch, and a break only `cl` sees reaches `refish` unreported.
+`lanecheck.sh` still lists `msvc.yml` as reachable, because a `uses:` counts whoever writes it,
+startable or not.
 
 ```mermaid
 flowchart LR
     P(["push / pull_request"]) --> SF["stockfish.yml"]
-    R(["push to refish"]) --> RF["refish.yml"]
+    R(["push to refish / github_ci"]) --> RF["refish.yml"]
     P --> CQ["codeql.yml"]
     SF --> T["tests.yml"]
     SF --> SAN["sanitizers.yml"]
@@ -551,6 +563,7 @@ flowchart LR
     SF --> D["docs.yml"]
     SF --> GO["golden.yml"]
     SF --> OTH["iwyu, games, matetrack, avx2_compilers,<br/>arm, wasm, universal"]
+    SF --> MS["msvc.yml<br/>(stockfish.yml only)"]
     SF --> UB["upload_binaries.yml<br/>(official repo only)"]
     RF --> T
     RF --> SAN
@@ -570,7 +583,7 @@ flowchart LR
     FZ --> G7["fuzz.py (uci, tb, net, shm)<br/>fuzzsearch.sh"]
     SAN --> G3["instrumented.py<br/>malformed.sh<br/>tbpv.py"]
     PB --> G4["perfbudget.sh<br/>textequal.sh"]
-    L(["no trigger -- by hand only"]) --> G2["negative_control.sh<br/>(the rows that build)<br/>fingerprint.sh<br/>npsab.sh<br/>npsthreads.sh<br/>match.sh<br/>perfcounters.sh<br/>perfdecomp.sh<br/>devcite.sh"]
+    L(["no trigger -- by hand only"]) --> G2["negative_control.sh<br/>(the rows that build)<br/>fingerprint.sh<br/>npsab.sh<br/>npsthreads.sh<br/>ltcab.sh<br/>match.sh<br/>perfcounters.sh<br/>perfdecomp.sh<br/>devcite.sh"]
     style G2 stroke-dasharray: 5 5
     style L stroke-dasharray: 5 5
 ```
@@ -584,15 +597,16 @@ different script the first time a name is removed without its reason, and exit 0
 **`refish.yml` exists so that this branch runs the gates it built.** It is a separate entry
 point rather than a branch name added to `stockfish.yml`: `refish` is a fork-private branch, and
 naming it in upstream's orchestrator is neither upstreamable nor removable once merged. It calls
-the same reusable lanes, so the two umbrellas cannot drift, and it adds the one gate
+the same reusable lanes, so a lane fixed for one is fixed for both -- but the two job lists are
+two copies, and they drift: `msvc.yml` is in one and not the other. It adds the one gate
 `stockfish.yml` has no reason to carry -- the static half of the negative control.
 
-Five of the seven by-hand gates have a reason a lane cannot fix. `npsab.sh`, `match.sh` and
-`npsthreads.sh` need an idle box -- `npsthreads.sh` needs real cores besides, and a hosted
-runner has two shared vCPUs, so a scaling curve taken there describes the hypervisor.
+Six of the eight by-hand gates have a reason a lane cannot fix. `npsab.sh`, `ltcab.sh`,
+`match.sh` and `npsthreads.sh` need an idle box -- `npsthreads.sh` needs real cores besides, and
+a hosted runner has two shared vCPUs, so a scaling curve taken there describes the hypervisor.
 `perfcounters.sh` needs a PMU, which a virtualised runner does not expose. `devcite.sh` reads the
 untracked working area, so a clone gives it an empty corpus and it would pass by having nothing
-to read -- the worst of the five, because that one looks green.
+to read -- the worst of the six, because that one looks green.
 
 `fingerprint.sh` and `perfdecomp.sh` are callgrind and deterministic, so their excuse is cost
 rather than capability, and the rows of `negative_control.sh` that build the engine are the
