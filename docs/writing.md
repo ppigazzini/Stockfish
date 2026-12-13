@@ -115,8 +115,9 @@ If something is unimplemented, unchecked or unmeasured, **say so, and say what i
 
 Framing a hole as a decision is what keeps it alive: nobody fixes a design. "The platform
 layer is deliberately minimal" invites no work. "`bench` is single-threaded and on one node,
-so it exercises the allocator and nothing else here -- a change in this layer is one whose
-correctness the gates largely do not establish" invites exactly the right work.
+so it binds no thread, replicates across no node and serves its shared-memory segment to no
+peer -- a change to any of those is one whose correctness the gates largely do not establish"
+invites exactly the right work.
 
 The same trap one step further: **never rationalise a defect into a convention.** When you
 find yourself writing a sentence that makes a strange thing sound intended, stop and check
@@ -161,8 +162,8 @@ life.
 
 `index.md` is the index, and the home page of the site. Every other page is named for what it
 holds, and the order a reader meets them in is the site's nav alone: a contributor works down
-from the architecture into a zone. Each owns one part of `src/`, names it in the opening lines,
-and names its audience.
+from the architecture into a zone. Each owns one subject -- a part of `src/`, the gates, or a
+discipline -- names it in the opening lines, and names its audience.
 
 **The set is published** at <https://ppigazzini.github.io/Stockfish/>, with `llms.txt` and
 `llms-full.txt` for a reader that is not a browser. Zensical builds it from `mkdocs.yml`, and
@@ -305,7 +306,7 @@ git log -n 200 --format='%b' master | grep -c '^closes https://github.com/'
 
 | gate | what it proves here | owned by |
 |---|---|---|
-| `tests/docslint.sh` | the mechanical half of documentation rot: links, named paths, a pinned signature, an undiscoverable gate, and the two lists a gate can derive | this page |
+| `tests/docslint.sh` | the mechanical half of documentation rot: links, named paths, a pinned signature, an undiscoverable gate, a pointer into the working area, and the three lists it welds | this page |
 | `tests/anchor.sh` | the commit record carries a `Bench:` a lane can read, and carries nothing else that looks like one | this page |
 | `tests/devcite.sh` | citations into the untracked working area resolve, and the rebase-fragile ones carry their subject | this page |
 | `tests/site.py` | the site's `llms.txt` sections list the nav's pages in its order, each with its index-table Owns cell, and the nav lists every page | this page |
@@ -327,9 +328,10 @@ in the tree and against each other. A path `.gitignore` names is exempt from the
 legitimately describes the tool that writes an ignored artifact.
 
 The last three compare lists rather than reading a numeral, which is what makes them the only
-checks here that can catch a wrong count. Neither reads the number written above its table: the
-selector check compares the two gate columns to each other, and the CI check compares one column
-to `.github/workflows/`. A count stated in a sentence is still prose.
+checks here that can catch a wrong count. None reads the number written above its table: the
+selector check compares the two gate columns to each other, the CI check compares one column
+to `.github/workflows/`, and the gates check compares each page's section to the scripts in the
+tree. A count stated in a sentence is still prose.
 
 Check 5 sweeps every tracked file rather than every page, and that scope is load-bearing: a
 source comment or a workflow file dangles for a reader exactly as a doc line does. That is also
@@ -339,7 +341,7 @@ an ignored directory lands in that exemption and reports clean.
 **It cannot tell you a sentence is false.** Prose can parse, link, name only real paths, and
 still describe code that has moved. Three classes it will pass, and they are the ones worth
 re-reading a page for: a real symbol attributed to the wrong file, a behaviour described as
-absent from a build that has it, and a list with the wrong count or order **except** the two
+absent from a build that has it, and a list with the wrong count or order **except** the three
 that are welded. Every other list on every page is prose. The gate buys the mechanical half;
 the half that needs a reader is bought only by opening the file.
 
@@ -375,17 +377,25 @@ architecture job then fails against it while the engine benches correctly throug
 
 So **anchor the regex to the whole line**: `^Bench: <n>$`, which no prose mention and no gate
 row can satisfy. An unanchored `Bench: *[0-9]+` is not the safer-looking half of that choice --
-it finds a body sentence *carrying* `Bench: <n>` in backticks, and this branch has one, in the
-commit that introduced this very gate. Such a reader returns the right value exactly as long as
-the prose it landed on happens to quote the current anchor.
-
-Every workflow that benches carries its own copy of the reader, and each is one
-`git log --format=%b` captured into a variable with `^Bench: *<n>$` anchored on both ends,
-which is what the rule says and what `AGENTS.md`'s own command does. Check the second half
-rather than assume it -- prose describing a regex is not the regex:
+it finds a body line *carrying* `Bench: <n>` inside other text, and the history has them:
 
 ```sh
-grep -n "grep -m1 -oE" AGENTS.md .github/workflows/*.yml
+git log --format=%b | grep -E 'Bench: *[0-9]+' | grep -vxE 'Bench: *[1-9][0-9]{5,7}'
+```
+
+Such a reader returns the right value exactly as long as the line it landed on happens to quote
+the current anchor.
+
+Every workflow that benches carries its own copy of the reader. All but one are one
+`git log --format=%b` captured into a variable with `^Bench: *<n>$` anchored on both ends,
+which is what the rule says and what `AGENTS.md`'s own command does. The exception is
+`avx2_compilers.yml`, which carries upstream's reader: it walks `git rev-list -100 HEAD` and
+accepts `bench <n>` with whitespace on either side, so it is bounded and an indented evidence
+row satisfies it. Check the second half rather than assume it -- prose describing a regex is not
+the regex:
+
+```sh
+grep -nE "grep -m ?1 .*ench" AGENTS.md .github/workflows/*.yml
 ```
 
 Dispatched by `docs.yml`, whose checkout takes `fetch-depth: 0` for it. The gate scans commit
