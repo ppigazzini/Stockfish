@@ -18,12 +18,13 @@
 
 #include "pp_3wide.h"
 
-#include <algorithm>
+// Kept, with <cstdint>: std::max and std::min index a pair and uintptr_t serves
+// the prefetch arithmetic, both in the NON-AVX-512 branch alone. IWYU asks to
+// drop them when it analyses the AVX-512 tier, where that branch is not compiled
+// -- the include set of a file with #if in it is a property of the tier, not of
+// the file.
+#include <algorithm>  // IWYU pragma: keep
 #include <cassert>
-// Kept: uintptr_t, used by the prefetch arithmetic in the NON-AVX-512 branch
-// below. IWYU asked to drop it when analysing the AVX-512 tier, where that
-// branch is not compiled -- the include set of a file with #if in it is a
-// property of the tier, not of the file.
 #include <cstdint>  // IWYU pragma: keep
 
 #include "../../bitboard.h"
@@ -43,6 +44,15 @@
 
 namespace Stockfish::Eval::NNUE::Features {
 
+#ifdef USE_AVX512ICL
+static inline __m256i pp_idx_epi16(__m256i a, __m256i b) {
+    const __m256i hi   = _mm256_max_epu16(a, b);
+    const __m256i lo   = _mm256_min_epu16(a, b);
+    const __m256i prod = _mm256_mullo_epi16(hi, _mm256_sub_epi16(hi, _mm256_set1_epi16(1)));
+    return _mm256_add_epi16(_mm256_add_epi16(_mm256_srli_epi16(prod, 1), lo),
+                            _mm256_set1_epi16(i16(PP_3Wide::IndexBase)));
+}
+#else
 static constexpr IndexType make_pawn_id(Color color, Square square) {
     assert(square >= SQ_A2 && square <= SQ_H7);
     return 48 * int(color) + square - SQ_A2;
@@ -53,33 +63,7 @@ static constexpr IndexType pp_idx(IndexType a, IndexType b) {
     const IndexType lo = std::min(a, b);
     return hi * (hi - 1) / 2 + lo + PP_3Wide::IndexBase;
 }
-
-#ifdef USE_AVX512ICL
-static inline __m256i pp_idx_epi16(__m256i a, __m256i b) {
-    const __m256i hi   = _mm256_max_epu16(a, b);
-    const __m256i lo   = _mm256_min_epu16(a, b);
-    const __m256i prod = _mm256_mullo_epi16(hi, _mm256_sub_epi16(hi, _mm256_set1_epi16(1)));
-    return _mm256_add_epi16(_mm256_add_epi16(_mm256_srli_epi16(prod, 1), lo),
-                            _mm256_set1_epi16(i16(PP_3Wide::IndexBase)));
-}
 #endif
-
-sf_always_inline IndexType PP_3Wide::make_index(
-  Color perspective, Color color, Square from, Square to, Color pairedColor, Square ksq) {
-    const u8 orientation   = OrientTBL[ksq] ^ (56 * perspective);
-    unsigned from_oriented = u8(from) ^ orientation;
-    unsigned to_oriented   = u8(to) ^ orientation;
-
-    Color color_oriented       = Color(color ^ perspective);
-    Color pairedColor_oriented = Color(pairedColor ^ perspective);
-
-    assert(from_oriented >= SQ_A2 && from_oriented <= SQ_H7);
-    assert(to_oriented >= SQ_A2 && to_oriented <= SQ_H7);
-
-    const IndexType idA = make_pawn_id(color_oriented, Square(from_oriented));
-    const IndexType idB = make_pawn_id(pairedColor_oriented, Square(to_oriented));
-    return pp_idx(idA, idB);
-}
 
 template<usize N>
 static void append_indices_impl(Color perspective,
