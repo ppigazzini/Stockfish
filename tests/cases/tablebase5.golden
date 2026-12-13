@@ -181,7 +181,7 @@ info string Using 1 thread
 bestmove d1e3 ponder c8d7
 info string Available processors: <cpus>
 info string Using 1 thread
-bestmove f2e1 ponder e4e5
+bestmove f2e1 ponder f6g4
 info string Available processors: <cpus>
 info string Using 1 thread
 bestmove d1e3 ponder c8d7
