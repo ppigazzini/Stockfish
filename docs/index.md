@@ -22,11 +22,12 @@ is the claim this set makes about it.
 | [glossary.md](glossary.md) | the vocabulary, in tiers | all contributors | cold |
 
 **The zone pages do not cover every file, and [architecture.md](architecture.md)'s layout
-table is what routes the rest.** The seam headers, `engine/host`, `engine/basetypes.h`,
-`engine/hashing.h`, `engine/prng.h`, `engine/compiler.h`, `platform/text`, `platform/misc` and
-`shell/console` are named there and nowhere else, so a search that starts at a zone page finds
-nothing for them. To find the owner of any file -- search the stem, because a page names a
-file as `engine/arena` or `platform/text` about as often as it writes the extension:
+table is what routes the rest.** `engine/host`, `engine/hashing.h`, `engine/prng.h`,
+`engine/zobrist.h`, `engine/compiler.h`, the `clock.h`, `output_sink.h` and `fatal.h` seams,
+`platform/text` and `platform/misc` are owned by no zone page, so a search that starts at a zone
+page's file list finds nothing for them. To find the owner of any file -- search the stem,
+because a page names a file as `engine/arena` or `platform/text` about as often as it writes the
+extension:
 
 ```sh
 grep -n 'prng' docs/*.md      # substitute any basename under src/, WITHOUT its extension

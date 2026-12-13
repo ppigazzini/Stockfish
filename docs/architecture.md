@@ -27,7 +27,7 @@ Audience: anyone changing more than one file.
 | where the table is read and written | `src/engine/tt.cpp` | `TranspositionTable::probe`, `TTWriter::write` |
 | where a position is evaluated | `src/engine/evaluate.cpp` | `Eval::evaluate` |
 | where the accumulator is updated | `src/engine/nnue/nnue_accumulator.cpp` | `AccumulatorStack::evaluate` |
-| where the tablebases are probed | `src/engine/search.cpp` | `host.tb.probe_wdl`, in Step 6 |
+| where the tablebases are probed | `src/engine/search.cpp` | `host.tb.probe_wdl`, in Step 7 |
 | where memory comes from | `src/engine/arena.h` | `arena_alloc`, `arena_alloc_hinted` |
 | where the process is ended on a fatal error | `src/engine/fatal.cpp` | `engine_abort` |
 
@@ -47,20 +47,21 @@ ls src/universal                        # runtime ISA dispatch entry points
 ls src/incbin                           # vendored, not ours
 ```
 
-The **Page** column is the routing: `here` means no zone page names the file, so this page is
-the only description of it in the set.
+The **Page** column is the routing: `here` means no zone page owns the file, so this page is
+where it is described.
 
 | File | Owns | Page |
 |---|---|---|
 | `engine/types.h` | the value domain: `Color`, `Square`, `Piece`, `Move`, `Value`, `Key`, `Bitboard`, `Depth` | [01](engine-board.md), [09](type-design.md) |
 | `engine/basetypes.h` | the type vocabulary: the integer aliases, `ValueList`, `MultiArray`, `TypedKey<KeySpace>`, `RelaxedAtomic`, `mul_hi64` | [09](type-design.md) |
-| `engine/prng.h` | `PRNG`: the xorshift `Skill::pick_best` draws from, seeded from the clock. The Zobrist keys use a `constexpr` copy of the same generator in `position.cpp` | here |
+| `engine/prng.h` | `PRNG`: the xorshift `Skill::pick_best` draws from, seeded from the clock. The Zobrist keys use a `constexpr` copy of the same generator in `zobrist.h` | here |
+| `engine/zobrist.h` | the `constexpr` Zobrist keys -- `Zobrist::psq`, `enpassant`, `castling` and `material` -- read by `position.cpp` and by the tablebase prober's hash-table fit check | here |
 | `engine/bitboard.h/.cpp`, `engine/attacks.h/.cpp` | square sets and the slider/leaper attack tables | [01](engine-board.md) |
 | `engine/position.h/.cpp` | the board, `StateInfo`, `do_move`/`undo_move`, Zobrist keys, `see_ge` | [01](engine-board.md) |
 | `engine/movegen.h/.cpp`, `engine/movepick.h/.cpp` | move generation and the staged picker | [01](engine-board.md), [02](engine-search.md) |
 | `engine/search.h/.cpp` | `Search::Worker`, iterative deepening, alpha-beta, quiescence | [02](engine-search.md) |
 | `engine/search_go.h/.cpp` | a depth-limited search from a FEN with no host registered, on one worker or on several | [02](engine-search.md) |
-| `engine/searchoptions.h` | the option snapshot a worker is built from | here |
+| `engine/searchoptions.h` | the option snapshot a worker is built from | [07](shell.md) |
 | `engine/history.h` | the history tables and their update rule | [02](engine-search.md) |
 | `engine/tt.h/.cpp` | the transposition table | [02](engine-search.md) |
 | `engine/timeman.h/.cpp` | the time budget | [02](engine-search.md) |
@@ -68,7 +69,7 @@ the only description of it in the set.
 | `engine/nnue/` | the network: feature transformer, accumulator, layers, feature sets | [03](engine-eval.md) |
 | `engine/score.h/.cpp` | the reported score, and the win-rate model (`win_rate_model`, `to_cp`) it is built from | [02](engine-search.md) |
 | `engine/hashing.h` | `hash_bytes`, arithmetic over bytes with no OS in it, so both zones can call it: the net's content hash from `engine/`, the shared-memory segment name from `platform/` | here |
-| `engine/arena.h`, `output_sink.h`, `tb_source.h`, `clock.h`, `parallel.h`, `worker_set.h`, `fatal.h` | the seams, catalogued below | here |
+| `engine/arena.h`, `output_sink.h`, `tb_source.h`, `clock.h`, `parallel.h`, `worker_set.h`, `fatal.h` | the seams, catalogued below | here; [04](multithreading.md) for `parallel.h` and `worker_set.h`, [05](tablebases.md) for `tb_source.h`, [06](platform.md) for `arena.h` |
 | `engine/host.h`, `host.cpp` | `Host`, a snapshot of all seven registrations, and `current_host()` which takes one | here |
 | `engine/compiler.h` | what the COMPILER provides, not what the machine hosts: `RESTRICT`, `prefetch`, `IsLittleEndian`, `sf_always_inline`, `stringify`. In `engine/` for the same reason as `hashing.h` -- every zone spells the compiler, only the host spells the OS | here |
 | `platform/memory.h/.cpp` | aligned and large-page allocation | [06](platform.md) |
@@ -79,7 +80,7 @@ the only description of it in the set.
 | `platform/misc.h/.cpp` | what only the shell asks for: the version strings, the logger, `CommandLine`, the utf-8 path conversions, the console | here |
 | `shell/main.cpp`, `shell/uci.h/.cpp`, `shell/ucioption.h/.cpp`, `shell/engine.h/.cpp` | the UCI transport, the option table, the session | [07](shell.md) |
 | `shell/benchmark.h/.cpp`, `shell/perft.h`, `shell/tune.h/.cpp` | bench positions, perft, SPSA tuning | [07](shell.md) |
-| `shell/console.h/.cpp` | `sync_cout`, `sync_endl` and the `dbg_*` counters -- the shell's own terminal | here |
+| `shell/console.h/.cpp` | `sync_cout`, `sync_endl` and the `dbg_*` counters -- the shell's own terminal | [07](shell.md) |
 | `universal/` | per-ISA entry points for the runtime-dispatch binary | [06](platform.md) |
 
 **`src/Makefile` is the authority on what is compiled.** `SRCS` is an explicit list, not a
@@ -135,7 +136,7 @@ flowchart TD
     MP["movepick.cpp -- MovePicker::next_move"]
     MG["movegen.cpp -- generate"]
     PO["position.cpp -- do_move / undo_move"]
-    TT["tt.cpp -- probe / save"]
+    TT["tt.cpp -- probe / write"]
     EV["evaluate.cpp -> nnue/"]
     TB["syzygy/tbprobe.cpp"]
 
@@ -168,7 +169,7 @@ table, the accumulator stack and the refresh cache are allocated once outside an
 | Zone | Owns | May include |
 | --- | --- | --- |
 | **engine** | the chess library: types, bitboards, position, movegen, search, per-worker state, the TT, evaluation | nothing outside the engine |
-| **platform** | the OS runtime: the clock, memory, threads, NUMA, shared memory | engine |
+| **platform** | the OS runtime: memory, threads, NUMA, shared memory, the tablebase files | engine |
 | **shell** | the process: `main`, the UCI loop, the option table, bench, tuning | engine, platform |
 | **vendor** | `incbin/`, the vendored include-binary header, and `universal/`, the fat-binary entry shims | outside the dependency rules |
 
@@ -211,12 +212,14 @@ If a second reader ever wants that, the answer is a seam for the net's BYTES and
 `network.cpp`.
 
 A file's zone is **its directory**, so a new file joins a zone by where it is put, and one in
-a directory the mapping does not name resolves to `unassigned` -- reported by both checks
-rather than silently exempt. `tests/zones.sh` holds the mapping and both checks read it.
+a directory the mapping does not name resolves to `unassigned`, and `depcheck.sh` fails on it
+rather than leaving it silently exempt. `linkcheck.sh` reads the same mapping and skips an object
+in no zone, so its green over such a file rests on `depcheck.sh` having refused it.
+`tests/zones.sh` holds the mapping and both checks read it.
 
 **Both edges out of the engine are checked at the include and again at the symbol**, and five
 baselines are read together. `./tests/depcheck.sh` reads `#include` lines and asks three
-questions, one per row -- `grep -n '^check_rule' tests/depcheck.sh` is the list:
+questions, one per row -- `grep -n '^check_rule ' tests/depcheck.sh` is the list:
 
 | edge | baseline | holds |
 |---|---|---|
@@ -231,9 +234,8 @@ fixed edge cannot quietly stay listed as debt.
 
 **The include check is not a weaker restatement of the link check.** `linkcheck` reasons about
 symbols an object leaves undefined, and a dependency a header carries leaves none: an inline
-function, a class used only as a member, a `constexpr` that folds. Three of those were found by
-reading rather than by a gate -- the clock, `HugePageSize`, and the worker's NUMA token -- while
-both `linkcheck` baselines read empty. `depcheck`'s platform rule is what reports that class.
+function, a class used only as a member, a `constexpr` that folds. `depcheck`'s platform rule is
+what reports that class.
 
 **Both symbol baselines are empty**, so no engine object references a shell-defined or a
 platform-defined symbol. That is a weaker statement than it sounds: `linkcheck.sh` intersects
@@ -262,11 +264,12 @@ Where the engine gets each of those services instead:
 
 **What is proven.** The engine links alone AND searches alone. `./tests/enginelink.sh` links the
 engine objects with a host that registers nothing, then runs it: three depth-limited searches
-through `Search::go` (`src/engine/search_go.h`), then the first of them twice more, because the
-context is process-static and a repeat has to give the same move. Every seam default is
-therefore exercised rather than merely reachable -- the arena allocates, the parallel-for clears
-the transposition table inline, time management reads the clock, the tablebase source answers
-"none loaded".
+through `Search::go` (`src/engine/search_go.h`), then the position after 1. e4, then the first
+again, because the context is process-static and a worker that carried its root across the call
+answers the repeat with a move that is not legal there. Every seam default is therefore
+exercised rather than merely reachable -- the arena allocates, the parallel-for clears the
+transposition table inline, time management reads the clock, the tablebase source answers "none
+loaded".
 
 ## What this branch is measured against
 
@@ -611,8 +614,8 @@ here: `stringify` in `network.cpp` under `DEFAULT_NNUE_DIRECTORY`, `<vector>` fo
 `path_from_utf8`'s `_WIN32` branch. Each carries a `// IWYU pragma: keep` and the reason.
 Deciding a finding is one of these is done by reading, not by deleting what the tool named.
 
-Dispatched by `iwyu.yml`, which the runner's `libc++` package puts in `native` mode; a local
-run without that package is `shim` mode and answers a narrower question.
+Dispatched by `iwyu.yml`, whose `iwyu-17` container puts it in `native` mode; a local run
+without a `libc++` package is `shim` mode and answers a narrower question.
 
 The analysis runs in a copy of the tree, never in `src/`. `make analyze` depends on `objclean`,
 so running it where you build destroys the objects you had and leaves no binary for
@@ -638,9 +641,7 @@ shell depending on both is what a process does, so neither of those is asked abo
 
 The platform rule exists because `linkcheck.sh` cannot see that class. It reasons about symbols
 an object leaves undefined, and a dependency a header carries leaves none -- an inline function,
-a class used only as a member, a `constexpr` that folds. Both `linkcheck` baselines were empty
-while nineteen engine-to-platform includes existed, and the three dependencies that mattered
-inside them were all found by reading.
+a class used only as a member, a `constexpr` that folds.
 
 The include target is resolved by **basename**, through `zone_of`, and not by matching the
 include path: `zone_of` asks git which zone directory holds that stem, so it is indifferent to
@@ -656,9 +657,10 @@ a green tree.
 
 `tests/buildcoverage.sh` asserts the other half, and the two are separate because they fail
 differently. Two same-named **sources** also break the build: `OBJS = $(notdir $(SRCS:.cpp=.o))`
-flattens every object into one name space and `VPATH` is flat, so the pair competes for one `.o`
-and one of them is never compiled -- while the covered-by-the-build loop finds both named by
-`SRCS` and reports clean. Two same-named **headers** break classification and not the build.
+flattens every object into one name space and `source_file` builds each `.o` from the first
+source of that stem across `SOURCE_DIRS`, so the pair competes for one `.o` and one of them is
+never compiled -- while the covered-by-the-build loop finds both named by `SRCS` and reports
+clean. Two same-named **headers** break classification and not the build.
 `negative_control.sh zone-ambiguous` plants a header pair and asserts `depcheck` red with
 `buildcoverage` green, which is what makes them two checks rather than one restated.
 
@@ -790,17 +792,20 @@ would override it.
 **It also runs.** A link resolves a symbol without ever calling it, so the link half says every
 default is *reachable* and nothing about whether it works. `tests/enginelink_main.cpp` is the
 host: it links against `engine/` only, registers **nothing**, and drives three depth-limited
-searches through `Search::go` (`src/engine/search_go.h`), then runs the first of them twice
-more, because the context is process-static and a worker that works only once leaks state
-between searches.
+searches through `Search::go` (`src/engine/search_go.h`), then the position after 1. e4, then
+the first again, because the context is process-static and a worker that works only once leaks
+state between searches.
 So the arena's fallback actually allocates, the parallel-for actually clears the transposition
 table inline, the clock is actually read, and the tablebase source actually answers "none
 loaded".
 
 It asserts properties rather than a node count -- a result exists, the best move is not none,
-nodes are non-zero, the root is scored, and a repeat gives the same move. An exact count would
-be a second bench signature to maintain, and this gate is about whether the defaults run, not
-about what they compute.
+nodes are non-zero, the root is scored, and the repeat answers with a move legal in the start
+position. No black move after 1. e4 is legal there, so a worker that carried its root across the
+call fails it. The repeat's move is not compared with the first search's: the context keeps the
+transposition table and the histories warm across calls, so the repeat searches a different
+tree and may pick another move. An exact count would be a second bench signature to maintain,
+and this gate is about whether the defaults run, not about what they compute.
 
 **Then it asks for two workers, which is the one thing a default cannot fake.** Every other
 default answers the same question more slowly; the worker set cannot, because fewer workers is
@@ -866,32 +871,33 @@ direction only** -- it catches a block that did not come from it arriving at its
 the cross-allocator release the header warns about. The reverse, a block from it freed by
 somebody else, is invisible from inside an allocator and stays invisible.
 
-**All six seams are asserted**, and two of them only became reachable because of what the other
-four made possible:
+**Six of the seven seams are asserted here**, and two of them only became reachable because of
+what the other four made possible. The seventh, the parallel-for, is registered by the worker-set
+row to run two workers and asserted by the first host's dispatch counter above:
 
 | seam | how it is reached |
 |---|---|
 | clock | the quotient assertion above, plus a counting clock across a search |
-| tablebase source | `Search::go` takes a `Tablebases::Config`. A non-zero cardinality is the only way anything in-process clears Step 6's guard -- there is no root ranking on the headless path to set one -- so a depth-10 search on a three-man endgame reaches the registered prober |
+| tablebase source | `Search::go` takes a `Tablebases::Config`. A non-zero cardinality is the only way anything in-process clears Step 7's guard -- there is no root ranking on the headless path to set one -- so a depth-10 search on a three-man endgame reaches the registered prober |
 | output sink | **owning the clock is what makes this deterministic.** `debug_dump` fires from `check_time` on `tick - lastInfoTime >= 1000`, a wall-clock branch, so on a real clock a short run reaches it by luck. A substituted clock stepping a second per reading reaches it every time |
 | worker set | not observable during the search -- `Search::go` registers its own set for a multi-worker call -- so what is asserted is the **restore**: the host's `ctx` is back afterwards |
 | arena | the tagging allocator |
 | fatal | the `--abort` probe |
 
-`OutputSink::line` remains a gap and stays one: the engine's only `emit_line` call is in
-`syzygy_extend_pv` on the `time_abort` path, which needs a real corpus and a budget small enough
-to miss.
+`OutputSink::line` is not asserted. The search reaches it only from `syzygy_extend_pv` on the
+`time_abort` path, which needs a real corpus and a budget small enough to miss; the engine's
+other caller is `Network::export_embedded`, through `emit_line`, which no harness here calls.
 
 **A substituted arena must match the alignment the default guarantees**, which is 4096. Nothing
 checks it -- `ASSERT_ALIGNED` is compiled out under `NDEBUG` -- so an under-aligned block is handed
 to placement new and the fault arrives later inside the NNUE's aligned vector loads, with nothing
-pointing back at the registration. This harness learned that by crashing: a first version wrapped
-plain `malloc` with a 64-byte header, glibc returns large requests page-aligned so every
-single-worker search passed, and the two-worker rebuild took a size that came back 16-aligned and
-segfaulted in `update_accumulator_refresh_cache`. `arena.h` now states the contract.
+pointing back at the registration. A plain `malloc` behind a 64-byte header is the case: glibc
+returns large requests page-aligned, so every single-worker search passes, and the two-worker
+rebuild takes a size that comes back 16-aligned and segfaults in
+`update_accumulator_refresh_cache`. `arena.h` states the contract.
 
 `tests/negative_control.sh enginelink` plants an engine object calling a platform symbol through
 a forward declaration and asserts the gate goes red. **The failure that row guards against is a
 green run over a link that resolved nothing**: `ld` handed an LTO object without the plugin
-prints `plugin needed to handle lto object` and still exits 0. Both zone gates refuse outright
-on that warning rather than reading the exit code.
+prints `plugin needed to handle lto object` and still exits 0. `enginelink.sh` refuses outright
+on that warning, in its build log and again in its link log, rather than reading the exit code.
