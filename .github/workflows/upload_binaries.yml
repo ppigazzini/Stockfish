@@ -57,8 +57,11 @@ jobs:
           mv wiki stockfish/
 
       - name: Copy files
+        env:
+          SIMPLE_NAME: ${{ matrix.config.simple_name }}
+          BINARIES: ${{ matrix.binaries }}
         run: |
-          mv "${MATRIX_CONFIG_SIMPLE_NAME} ${MATRIX_BINARIES}" stockfish-workflow
+          mv "$SIMPLE_NAME $BINARIES" stockfish-workflow
           cd stockfish-workflow
           cp -r src ../stockfish/
           cp -r scripts ../stockfish/
@@ -69,17 +72,14 @@ jobs:
           cp CITATION.cff ../stockfish/
           cp README.md ../stockfish/
           cp CONTRIBUTING.md ../stockfish/
-        env:
-          MATRIX_CONFIG_SIMPLE_NAME: ${{ matrix.config.simple_name }}
-          MATRIX_BINARIES: ${{ matrix.binaries }}
 
       - name: Create tar
         if: ${{ startsWith(matrix.config.archive_ext, 'tar') }}
+        env:
+          ARCHIVE_EXT: ${{ matrix.config.archive_ext }}
         run: |
           chmod +x ./stockfish/stockfish-$NAME-$BINARY$EXT
-          tar -cavf stockfish-$NAME-$BINARY."${MATRIX_CONFIG_ARCHIVE_EXT}" stockfish
-        env:
-          MATRIX_CONFIG_ARCHIVE_EXT: ${{ matrix.config.archive_ext }}
+          tar -cavf "stockfish-$NAME-$BINARY.$ARCHIVE_EXT" stockfish
 
       - name: Create zip
         if: ${{ matrix.config.archive_ext == 'zip' }}

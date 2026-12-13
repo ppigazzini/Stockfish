@@ -13,14 +13,14 @@ on:
       - master
       - tools
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 # Least privilege at the workflow level so a job added later inherits it.
 # A job needing more declares it and that grant wins.
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   Prerelease:
@@ -58,11 +58,13 @@ jobs:
 
       - name: Compute prerelease metadata
         id: prerelease_metadata
+        env:
+          REF_NAME: ${{ github.ref_name }}
         run: |
           COMMIT_SHA=$(git rev-parse HEAD | cut -c 1-8)
           COMMIT_DATE=$(git show -s --date=format:'%Y%m%d' --format=%cd HEAD)
 
-          if [[ "${GITHUB_REF_NAME}" == 'master' && "$CHANGES" == '0' && "$OFFICIAL_RELEASE" == 'false' ]]; then
+          if [[ "$REF_NAME" == 'master' && "$CHANGES" == '0' && "$OFFICIAL_RELEASE" == 'false' ]]; then
             echo "release_name=Stockfish dev-$COMMIT_DATE-$COMMIT_SHA" >> $GITHUB_OUTPUT
             echo "release_tag=stockfish-dev-$COMMIT_DATE-$COMMIT_SHA" >> $GITHUB_OUTPUT
           else
@@ -72,10 +74,13 @@ jobs:
 
       - name: Get commits in this push
         id: recent_commits
+        env:
+          REPOSITORY: ${{ github.repository }}
+          BEFORE: ${{ github.event.before }}
         run: |
           COMMITS=$(git log \
-            --format="- [\`%h\`](https://github.com/${{ github.repository }}/commit/%H) *%s*" \
-            ${{ github.event.before }}..HEAD)
+            --format="- [\`%h\`](https://github.com/$REPOSITORY/commit/%H) *%s*" \
+            "$BEFORE"..HEAD)
           echo "COMMITS<<EOF" >> $GITHUB_OUTPUT
           echo "$COMMITS" >> $GITHUB_OUTPUT
           echo "EOF" >> $GITHUB_OUTPUT
