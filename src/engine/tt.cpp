@@ -371,7 +371,7 @@ std::tuple<bool, TTData, TTWriter> TranspositionTable::probe(const Key key) cons
         static_assert(KeyBits == 21, "Index computation below assumes KeyBits == 21");
         const int i = (int(lsb(matches)) >> 4) - 1;
         // This gap is the main place for read races.
-        // After `read()` completes that copy is final, but may be self-inconsistent.
+        // After `read()` completes, that copy is final, but may be self-inconsistent.
         // depth8 answers both halves of the return -- occupancy and the copy's
         // depth -- and it is a relaxed atomic, so it is read once for the two.
         const int d8 = tte[i].depth8;
