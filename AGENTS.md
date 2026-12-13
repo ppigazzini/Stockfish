@@ -25,10 +25,9 @@ make help                            # every ARCH
 ```
 
 The Python gates need no third-party package, `tests/site.py` aside: it reads `mkdocs.yml` with
-the PyYAML of the `docs` group (`uv sync --group docs`) and exits 2 without it. They used to:
-`tests/testing.py` imported `requests` for one download, so a fresh checkout got
-`ModuleNotFoundError` from a gate that then proved nothing rather than reporting a finding. It
-is `urllib.request` now, so a bare `python3` is enough for the rest:
+the PyYAML of the `docs` group (`uv sync --group docs`) and exits 2 without it. A bare `python3`
+runs the rest: `tests/testing.py` downloads through `urllib.request`, and a third-party import
+there fails a fresh checkout with `ModuleNotFoundError` from a gate that then proves nothing:
 
 ```sh
 uv sync                                       # ruff, ty, pre-commit -- for the hooks, not the gates
@@ -44,8 +43,9 @@ root and from `/`.
 
 **A non-default `EvalFile` is the case that moves.** `Network::load` searches the working
 directory first, then the binary's own directory, then `DEFAULT_NNUE_DIRECTORY` -- so a relative
-`EvalFile` resolves against wherever the process was started, and a run from the wrong directory
-falls through to the embedded default and produces an unrelated but entirely plausible number.
+`EvalFile` resolves against wherever the process was started: a same-named file there wins over
+the one beside the binary and produces an unrelated but entirely plausible number, and a name
+found nowhere stops the engine at `Network::verify`.
 
 **`ARCH=native` is not a tier.** It silently changes which vector width the NNUE loops lower
 to, so two hosts reporting the same label ship different binaries and no measurement taken
@@ -104,7 +104,7 @@ cost. These seven do, and they are not interchangeable.
 ```
 
 `perfcounters.sh` and `perfdecomp.sh` default their base to `git merge-base HEAD master`, which
-is the upstream commit this branch forked from; the other four require it. Keep local `master`
+is the upstream commit this branch forked from; the other five require it. Keep local `master`
 at `upstream/master` and never commit on it: there is no pin file to drift, so a commit of your
 own on `master` silently moves the baseline those two gates measure against, and every earlier
 number stops being comparable. That base is built once, shared with the ports, and kept in
@@ -141,7 +141,7 @@ anything. A regression under PGO still does not land.
 | "this is pure code motion" | `textequal.sh` first | a codegen-equivalence proof has no noise floor. One run settles it. |
 | "this costs nothing" (a refactor) | `perfbudget.sh` | deterministic to ~0.001% here; an instruction increase in a refactor is a genuine red flag |
 | "this is faster" (an optimisation) | `npsab.sh` | see the trap below -- the instruction axis can invert the sign |
-| "this moved no cache line" | `perfcounters.sh` | the ONLY axis that sees a miss or a mispredict, and the only one that runs above avx2 |
+| "this moved no cache line" | `perfcounters.sh` | the hardware's own miss and mispredict counters on the bench list, at every tier including the avx512 ones callgrind cannot run |
 | "and if it did, where?" | `perfdecomp.sh` | per-component instructions and misses, deterministic -- but a simulated cache, not this one |
 | "this scales" -- anything touching the TT, the histories or the pool | `npsthreads.sh` | every other axis runs ONE thread, so a contention change is invisible to all five. It needs a node budget, not a depth: a threaded fixed-depth bench is not reproducible against itself |
 | "this still pays at a LONG clock" | `ltcab.sh` | every other axis runs `bench`, which is a COLD search at depth 8 or 13. A played 10+0.1 move is a WARM one at depth 20 to 25, on a table the game has already filled, and the two do not cost the same per node |
