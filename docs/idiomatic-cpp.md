@@ -1,8 +1,8 @@
 # Idiomatic C++ here
 
 Which spellings this tree commits to, which of them measured, and which were tried and did not
-pay. Each sibling port carries the same page for its own language, at the same number, and
-several of the shapes below crossed from one of them.
+pay. Each sibling port carries the same page for its own language, and several of the shapes
+below crossed from one of them.
 
 Audience: hot-path and build contributors.
 
@@ -30,10 +30,9 @@ grep -n 'fno-exceptions' src/Makefile
 grep -rnE '\bthrow\b|\bcatch[[:space:]]*\(' src/ --include=*.cpp --include=*.h
 ```
 
-`-fno-exceptions` is in `CXXFLAGS`, and the second command finds exactly one line: a comment in
-`src/platform/shm_unix.h` recording that a throw there **is** `std::terminate`, taken before the
-call it guards can return. So a failure is a return value, a status, or the fatal seam -- never a
-`throw` -- and a standard-library call that would have thrown terminates the process instead.
+`-fno-exceptions` is in `CXXFLAGS`, and the second command finds nothing. So a failure is a
+return value, a status, or the fatal seam -- never a `throw` -- and a standard-library call that
+would have thrown terminates the process instead.
 
 That is the constraint to write against, and it is stronger than "we do not use exceptions": an
 allocation that cannot be served does not unwind, so anything holding a resource across one must

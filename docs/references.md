@@ -21,8 +21,9 @@ Audience: all developers.
 
 - [Chess Programming Wiki][cpw] -- the domain reference.
   - [Bitboards][cpw-bb] | [Magic bitboards][cpw-magic] | [Hyperbola quintessence][cpw-hq] --
-    the background for the four slider paths [engine-board.md](engine-board.md) selects
-    between: two hyperbola-quintessence variants, PEXT, and magic bitboards.
+    the background for the slider paths [engine-board.md](engine-board.md) selects between,
+    every one of them hyperbola quintessence inside `DualMagic`; the tree has no magic-bitboard
+    and no PEXT path, whatever the struct is called.
   - [Perft results][cpw-perft] -- the counts `tests/perft.sh` asserts.
   - [Alpha-beta][cpw-ab] | [Quiescence search][cpw-qs] | [Iterative deepening][cpw-id]
   - [Late move reductions][cpw-lmr] | [Null-move pruning][cpw-null] |
@@ -33,8 +34,9 @@ Audience: all developers.
   - [Lazy SMP][cpw-lazysmp] -- the threading model, [multithreading.md](multithreading.md).
   - [Chess960][cpw-960] -- the castling encoding `Move` carries.
 - [UCI protocol specification][uci] -- the wire protocol `src/shell/uci.cpp` implements.
-- [Cuckoo hashing for repetition detection][cuckoo] -- van Kervinck's algorithm,
-  `Position::upcoming_repetition`.
+- [Cuckoo hashing for repetition detection][cuckoo] -- van Kervinck's algorithm, which
+  `Position::upcoming_repetition` runs over a compile-time Robin Hood table in place of the
+  paper's cuckoo table.
 
 ### NNUE
 
@@ -72,8 +74,9 @@ standard that matches the translation unit.
 - [WG14 N3017, `#embed` in C23][n3017] -- where the directive was standardised first, which
   is why the compilers had it before C++ adopted it.
 - [C++ Core Guidelines][core-guidelines] -- the reference for the conventions this codebase
-  mostly follows; where it does not, the deviation is deliberate and the relevant page says
-  so.
+  mostly follows. No gate checks them, so a deviation is known to be deliberate only where a
+  page says so; the single-argument constructors [type-design.md](type-design.md) lists
+  without `explicit` are one that is not.
 - [GCC C++ status][gcc-cxx] | [Clang C++ status][clang-cxx] -- which features each compiler
   in the matrix actually implements.
 - [Compiler Explorer][godbolt] -- for checking what a change compiles to before measuring it.
@@ -115,8 +118,8 @@ Background for [type-design.md](type-design.md).
   as the claim that the measured cost rule qualifies rather than as one this codebase relies
   on.
 - [Parent, "Better Code: Runtime Polymorphism"][parent] -- on inheritance versus value
-  semantics, background for the manager hierarchy `src/engine/search.h` used to carry and
-  no longer does.
+  semantics, background for `SearchManager` in `src/engine/search.h` being one concrete class
+  rather than a hierarchy.
 
 ## Codegen, LTO and measurement
 
@@ -160,7 +163,8 @@ perf gates.
 - [Linux perf wiki][perfwiki] -- what each `PERF_COUNT_HW_*` event actually counts on which
   microarchitecture, and why a cache-miss counter is not portable between them.
 - [Valgrind manual][valgrind] | [Memcheck][memcheck] | [Helgrind][helgrind] -- the
-  sanitizer lanes' instruments.
+  sanitizer workflow's valgrind shards run Memcheck, the `valgrind-thread` ones with
+  `--fair-sched=try` (`tests/testing.py`); no lane runs Helgrind.
 - [ThreadSanitizer][tsan] | [UndefinedBehaviorSanitizer][ubsan] -- what the TSan and UBSan
   lanes of `sanitizers.yml` actually detect. `tests/fuzzsearch.sh` and `tests/malformed.sh`
   also run the engine under UBSan; `fuzzsearch.sh` is the only one that reaches it with no
