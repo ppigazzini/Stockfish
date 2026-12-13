@@ -19,7 +19,7 @@ Audience: anyone adding a type or changing an encoding.
 | what a key can be asked for | `src/engine/position.h` | `pawn_key`, `minor_piece_key`, `material_key`, `non_pawn_key` |
 | the history clamps and the shared-bank types | `src/engine/history.h` | `StatsEntry`, `PowerOfTwo`, `InCheck`, `Capture`, `WorkerShare` |
 | the tablebase flags | `src/engine/tb_source.h` | `Rule50`, `RankDTZ` |
-| the gate rows that hold all of it | `tests/negative_control.sh` | `b5-*`, `b13-*`, `b20-*` |
+| the gate rows that hold all of it | `tests/negative_control.sh` | `b5-*`, `b13-*`, `b20-*`, `b21-*` |
 
 ## The instruments C++ gives, and they are not equally strong
 
@@ -56,13 +56,12 @@ Direction)` exists as a named operation rather than as integer addition.
 
 **A third-tier type keeps its tier only where its operations close.** `CastlingRights` is the
 case that shows what the absence costs. It is a four-atom Boolean algebra whose bottom and top
-the enum itself names, and for a long time its only operator was `operator&(Color,
-CastlingRights)` -- so `~cr` promoted to `int`, `rights &= ~cr` could not store back without a
-cast, and rather than write the cast `StateInfo::castlingRights` and `castlingRightsMask` both
-took `int`. **The type was dropped at the one place the quantity is computed.** It carries `|`,
-`&` and a relative `-` now, and both carriers have the type; `./tests/negative_control.sh
-b21-castling` is the algebra closing, and the two operations it deliberately lacks staying
-absent.
+the enum itself names. With `operator&(Color, CastlingRights)` alone, `~cr` promotes to `int`
+and `rights &= ~cr` cannot store back without a cast, and the way out that avoids the cast --
+`StateInfo::castlingRights` and `castlingRightsMask` taking `int` -- **drops the type at the one
+place the quantity is computed.** So it carries `|`, `&` and a relative `-`, and both carriers
+have the type; `./tests/negative_control.sh b21-castling` is the algebra closing, and the two
+operations it deliberately lacks staying absent.
 
 `Move` is a fourth shape, between the first and the second: a class over a `u16` with an
 `explicit` raw constructor and named accessors, so a raw 16-bit value does not become a move
@@ -115,9 +114,10 @@ and the unused rows are the price.
   two independent booleans. Four combinations for three meanings would make a non-PV root
   expressible, and no call site produces one. Because the tag is a template argument, the
   tests on it fold in each instantiation and it costs nothing.
-- **A correction counter cannot be read through the wrong key's field.** The four counters live
-  in one `CorrectionBundle`, and the accessors on `SharedHistories` return the *counter*, not
-  the bundle: `pawn_correction(pos)` yields the pawn counter and nothing else, so pairing
+- **A correction counter cannot be read through the wrong key's field.** The counters live
+  in one `CorrectionBundle` -- `pawn[2]`, indexed by whether queens are on the board, `minor`,
+  `nonPawnWhite`, `nonPawnBlack` -- and the accessors on `SharedHistories` return the *counter*,
+  not the bundle: `pawn_correction(pos)` yields a pawn counter and nothing else, so pairing
   one key's row with another key's field has no expression. An accessor returning the *row*
   would leave that pairing spelled `.minor` on a row the pawn key selected, and the result
   would be a real counter of the wrong kind rather than a fault.
@@ -168,7 +168,8 @@ and the unused rows are the price.
 
   **`covers()` is spelled as the mask and not as the shift, and that is measured.** The atom is
   `1 << failHigh`, so the test is also `(b >> failHigh) & 1`, which reaches `bt` -- the rewrite
-  `movepick.cpp` already makes for a bitboard, in its own comment. It does not transfer:
+  `movepick.cpp` already makes for a bitboard, in its own comment. It does not transfer: under
+  `tests/perfbudget.sh` at `x86-64-avx2`, measured in the commit that introduced `covers()`,
   the shift form costs gcc **+0.0141%** under PGO and its sign flips against clang, while the
   mask form is within 16,000 instructions of zero on both. `movepick.cpp` earns its `bt` inside
   a loop over a move list; these five sites are terms in a `&&` chain the compiler is already
@@ -180,9 +181,10 @@ and the unused rows are the price.
   `Direction : i8`, `MoveType : u16` -- and a fixed underlying type makes an enumerator outside
   its range ill-formed, not silently truncated. The widths are written on the enums rather than
   restated in a `static_assert`, and a restatement is the thing that could go stale.
-  `types.h` carries exactly one `static_assert`, and it holds a relation no width can:
-  `NonPawnKey` maps a `Color` to a `KeySpace` by addition, so `NonPawnWhite` and `NonPawnBlack`
-  have to stay adjacent and in colour order.
+  The `static_assert`s `types.h` does carry hold relations no width can -- the command lists
+  them -- among them the bound order above and the key-space order: `NonPawnKey` maps a `Color`
+  to a `KeySpace` by addition, so `NonPawnWhite` and `NonPawnBlack` have to stay adjacent and in
+  colour order.
 
   ```sh
   grep -n 'static_assert' src/engine/types.h
@@ -190,7 +192,7 @@ and the unused rows are the price.
 
 ## Where a name is all you get
 
-Two pairs were closed by bundling rather than by typing, and the difference is worth being
+Two pairs are closed by bundling rather than by typing, and the difference is worth being
 exact about: a struct of two same-typed members gives the pair **names at the declaration and at
 every consumer**, and refuses nothing. Positional braced initialisation still transposes.
 
@@ -239,8 +241,10 @@ compiling at all. `b13-colour` is the same shape for `NonPawnKey<Color>`, and `b
 for the `explicit` on `DirtyThreat(u32)`. `b20-conthist` carries `InCheck`/`Capture`,
 `b20-rootprobe` `Rule50`/`RankDTZ`, `b20-powtwo` `PowerOfTwo`, `b20-bank`
 `HistoryBankIndex`, `b21-castling` the closure of the castling algebra and `b21-bound` the
-bound encoding. Every one requires the illegal form to be refused **and** the legal ones to
-build.
+bound encoding. Every one but `b21-bound` requires the illegal form to be refused **and** the
+legal ones to build. `b21-bound` swaps the two atoms in `types.h` and requires the header to
+stop compiling, with no legal-form half, so a `types.h` that failed to compile for any other
+reason would also pass that row.
 
 ```sh
 grep -n '^row b[0-9]' tests/negative_control.sh
@@ -258,8 +262,10 @@ grep -n 'Zobrist::psq\[pc\]\[s\]' src/engine/position.cpp
 A public xor would therefore let any space absorb any other's material -- the mixing the type
 exists to prevent. A shift reads one key alone and cannot mix two; the pawn history uses it to
 drop the side-to-move bit the accessors fold into the low bit. Construction stays on the raw
-`u64` inside `position.cpp`, which is the only file that reads one, and the type begins at the
-accessors.
+`u64` inside `position.cpp`, and the type begins at the accessors. The tablebase prober is the
+one other reader of raw keys: `platform/syzygy/tbprobe.cpp` XORs `Zobrist::material` words
+(`src/engine/zobrist.h`) at compile time to check that every material key fits its index, and
+its `home_bucket` takes `MaterialKey::raw()`.
 
 Two limits. **Masking does not distinguish spaces**: `key & mask` yields an index for any of
 them, because that is how the history tables are indexed, so a swap at an indexing site still
@@ -274,19 +280,19 @@ discriminated pair costs and buys. A single `NonPawnKey` with the colour as a ru
 separates the two non-pawn keys from every other space and not from each other, so
 `non_pawn_key(WHITE)` where `BLACK` was meant type-checks. `NonPawnKey<Color>` in `types.h`
 picks between `KeySpace::NonPawnWhite` and `KeySpace::NonPawnBlack` by adding the colour to the
-first, which is why `types.h`'s one `static_assert` holds them adjacent and in colour order.
-**The reader lost a parameter rather than gaining one**: `SharedHistories::nonpawn_correction`
-is already `template<Color c>` and already selects the matching field with `if constexpr`, so
-the key side is the half that had no discriminator. `tests/negative_control.sh`'s `b13-colour`
-row requires the swap to be rejected and both legal forms to compile.
+first, which is why a `static_assert` in `types.h` holds them adjacent and in colour order.
+**The reader takes no extra parameter**: `SharedHistories::nonpawn_correction` is
+`template<Color c>` and selects the matching field with `if constexpr`, so the colour is a
+template argument on the field side and the key side alike. `tests/negative_control.sh`'s
+`b13-colour` row requires the swap to be rejected and both legal forms to compile.
 
 **`using Key = u64` is the transposition key alone**, reached through `key()` and
 `prefetch_key()`. `Bitboard` is the same underlying type, so a transposition key where a
 `Bitboard` belongs still compiles -- and so does the reverse.
 
-The raw position key is not an accessor at all: it is `StateInfo::key`, reachable from outside
-only through the public `Position::state()`, and nothing takes that route. The two readers are
-`Position::key` in `position.h` and `position.cpp` itself.
+The raw position key is not an accessor at all: it is `StateInfo::key`, and `Position` keeps its
+states private with no accessor that returns one. The two readers are `Position::key` in
+`position.h` and `position.cpp` itself.
 
 The sharpest pair is the raw position key and the transposition key, and the type does not
 separate them -- both are `Key`. `Position::adjust_key50` mixes the halfmove clock in only at
@@ -296,11 +302,15 @@ can see it, because perft counts leaves and a key that desyncs and resyncs produ
 count.
 
 What limits the exposure is scope rather than typing. `adjust_key50` is templated on
-`AfterMove` for exactly this reason, and all three call sites choose correctly: `Position::key`
-and the transposition prefetch inside `do_move` take the default, because `st->rule50` has
-already been advanced by the time either runs, and `prefetch_key` takes `<true>` because it
-runs before the move -- and returns the key unadjusted on a capture or a pawn move, where the
-child's clock resets below the threshold.
+`AfterMove` for exactly this reason, and both call sites choose correctly: `Position::key` takes
+the default, because `st->rule50` has already been advanced by the time it runs, and
+`prefetch_key` -- which `Search::Worker::do_move` calls to prefetch the child's cluster -- takes
+`<true>` because it runs before the move, and returns the key unadjusted on a capture or a pawn
+move, where the child's clock resets below the threshold.
+
+```sh
+grep -n 'adjust_key50' src/engine/position.h src/engine/position.cpp
+```
 
 **Two arguments of the same type transpose in silence.** `Move(from, to)` takes two
 `Square`s and is reversible, and so is any pair of `Color`s or same-typed keys. No type in
@@ -313,7 +323,7 @@ and refuses nothing; the table says which of the two each pair got:
 |---|---|
 | `move_piece(Square, Square)`, `Move::make(Square, Square, ...)` | **open.** `from` and `to` are bitfields inside `Move`, packed and unpacked on the per-node path; a `From`/`To` pair would have to survive that packing, which makes it a layout change wearing a type's clothes |
 | `search`/`qsearch`'s `Value alpha, Value beta` | **open**, and it is the `Depth` argument below applied to its sibling: the window is negated, added to and compared across every recursion, so a wrapper needs unit polymorphism that C++ has not got |
-| `Network::load_external`'s leading `const std::filesystem::path&` pair -- a directory and an eval-file path | **open.** One call site, at startup, and the fix has nowhere to live: the standard library has no `directory_path`, and the function needs the bare filename separately for `evalFile.current` |
+| `Network::load_external`'s leading `const std::filesystem::path&` pair -- a directory and an eval-file path | **open.** One call site, in `Network::load`, and the fix has nowhere to live: the standard library has no `directory_path`, and the function needs the bare filename separately for `evalFile.current` |
 | `Tablebases::root_probe`'s `rule50, rankDTZ` | **closed**, `Rule50` and `RankDTZ`: two distinct types |
 | `ContinuationHistoryBlock`'s two subscripts | **closed**, `InCheck` and `Capture`: a subscript pair rather than a parameter pair -- see the case above |
 | `onBestmove`'s two `string_view`s | **named**, `BestMove`. The braced initialiser still transposes |
@@ -353,9 +363,9 @@ Deliberate. A depth-scaled product feeds at least six different codomains:
 | expression shape | scales into |
 |---|---|
 | a depth-scaled bonus, clamped | a history bonus |
-| `alpha - c1 - c2 * depth * depth` | a `Value` margin |
+| `alpha - c * depth` | a `Value` margin |
 | `beta - c * depth + ...` | a `Value` margin |
-| `(c + depth * depth) / (c - improving)` | a move count |
+| `(c + depth * depth) >> !improving` | a move count |
 | `history < -c * depth` | a history magnitude |
 | `r += r * c / (c * depth + c)` | a reduction denominator |
 
@@ -386,7 +396,8 @@ one compiler cannot distinguish a change from its own codegen and PGO is what sh
 
 ### Two costs the rule above does not predict
 
-`CastlingRights` was measured through the whole grid when it took its operations, and two
+`CastlingRights` was measured through the whole grid with `tests/perfbudget.sh` at
+`x86-64-avx2`, in the commit that gave it its operations, and two
 figures came back that no reading of the source produces. Both are about the type's *algebra*
 and its *width* rather than about how many instances are live.
 
@@ -429,9 +440,10 @@ it.**
    XOR-ing Zobrist words, and one `Zobrist::psq[pc][s]` is XOR-ed into the position, pawn,
    non-pawn and minor-piece keys alike, so no typed key could permit the construction without
    also permitting the mixing. Construction stays untyped inside
-   `position.cpp`; a type would begin at the accessors, which is the only place the rest of
-   the tree sees a key at all. **Type at the boundary or not at all** -- typing one side of it
-   reintroduces the cast at the other.
+   `position.cpp`, and the type begins at the accessors, which is where the rest of the tree
+   sees a key -- the tablebase prober's compile-time bucket check, which XORs
+   `Zobrist::material` words itself, aside. **Type at the boundary or not at all** -- typing
+   one side of it reintroduces the cast at the other.
 4. **Make the mutation fail.** Break the code on purpose in the way the type is meant to stop,
    build it, and confirm the compiler rejects it. Arguing that it would fail is not watching
    it fail.
