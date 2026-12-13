@@ -62,8 +62,9 @@ unpack and sums each pair with one `maddubs` against a vector of ones, which is 
 where a sign extension per row was two. `apply_combined_features` pairs the rows of each sign
 within a feature set and, when the piece-square rows are odd in number, pairs the last of them
 with the first threat or pawn-pair row, so at most one row per sign is widened alone. `simd.h` defines `USE_PAIRED_WIDENING_ADD`
-where the kernel applies, and `FeatureTransformer::WideningPairOrder` permutes the rows at load
-time so the accumulator's layout is unchanged.
+where the kernel applies. There the rows stay in file order: the unpack undoes exactly the block
+order `packus` needs, so `FeatureTransformer::permute_weights` moves only the biases, and moves
+the rows too only where the kernel does not apply.
 
 **There are thirty-two of everything after the transformer.** `Network` holds
 `NetworkArchitecture network[LayerStacks]` and `Network::evaluate` picks one from the piece
@@ -257,7 +258,8 @@ behaves differently at one vector width.
 
 `permute_weights()` ties a kernel to the in-memory layout, not to the file. The file holds the
 weights in the network's own order, and `FeatureTransformer::read_parameters` permutes them into the
-order `packus` and the widening unpack read. Nothing writes them back: `export_net` writes the bytes
+order `packus` reads -- the biases always, the rows only without the widening unpack, which reads
+them in file order. Nothing writes them back: `export_net` writes the bytes
 of the embedded file, not the resident transformer.
 
 ## `evaluate.cpp` -- from network output to a search value
