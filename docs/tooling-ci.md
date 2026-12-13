@@ -434,7 +434,7 @@ entry for every one that builds, publishes or re-runs rather than checks.
 | `sanitizers.yml` | three jobs: `instrumented.py` under TSan, UBSan, valgrind, valgrind-thread, uninstrumented and glibcxx assertions; then `malformed.sh` and `tbpv.py`, one job each, the last over the corpus `tbfetch.sh` writes |
 | `matetrack.yml` | mate-finding over a position suite, then `instrumented.py --none` |
 | `games.yml` | a short self-play match on a debug build; fails on an assertion or a disconnect |
-| `avx2_compilers.yml` | a compiler sweep at one architecture |
+| `avx2_compilers.yml` | a compiler sweep at one architecture, each compiler benching `signature.sh` |
 | `msvc.yml` | upstream's MSVC lane: `cl` at avx2 and avx512icl, `signature.sh` on the first -- a runner cannot execute AVX-512, so the second is build-only |
 | `arm_compilation.yml`, `universal_compilation.yml`, `wasm_compilation.yml` | the remaining targets, each benching `signature.sh` |
 | `iwyu.yml` | `iwyu.sh` in native mode, which is the only mode with an absolute verdict |
