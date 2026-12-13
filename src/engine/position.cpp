@@ -349,7 +349,7 @@ std::optional<PositionSetError> Position::set(const string& fenStr, bool isChess
 
         if (isdigit((unsigned char) token))
         {
-            const int diff = (token - '0');
+            const int diff = token - '0';
             if (diff < 1 || diff > 8)
                 return PositionSetError("Invalid FEN. Invalid number of squares to skip.");
 
@@ -417,7 +417,7 @@ std::optional<PositionSetError> Position::set(const string& fenStr, bool isChess
     if (token != 'w' && token != 'b')
         return PositionSetError(std::string("Invalid FEN. Invalid side to move: ")
                                 + std::string(1, token));
-    sideToMove = (token == 'w' ? WHITE : BLACK);
+    sideToMove = token == 'w' ? WHITE : BLACK;
     if (!(ss >> token) || !isspace((unsigned char) token) || ss.eof())
         return PositionSetError("Invalid FEN. Expected whitespace after side to move.");
 
@@ -490,7 +490,7 @@ std::optional<PositionSetError> Position::set(const string& fenStr, bool isChess
             st->epSquare = make_square(File(col - 'a'), Rank(row - '1'));
 
             Bitboard pawns = attacks_bb(PAWN, st->epSquare, ~sideToMove) & pieces(sideToMove, PAWN);
-            Bitboard target = (pieces(~sideToMove, PAWN) & (st->epSquare + pawn_push(~sideToMove)));
+            Bitboard target = pieces(~sideToMove, PAWN) & (st->epSquare + pawn_push(~sideToMove));
             Bitboard occ    = pieces() ^ target ^ st->epSquare;
 
             // En passant square will be considered only if
@@ -1642,10 +1642,8 @@ bool Position::is_repetition(int ply) const { return st->repetition && st->repet
 // of positions since the last capture or pawn move.
 bool Position::has_repeated() const {
     for (int i = 0; i <= st->repWindow - 4; ++i)
-    {
         if (stateInfos[(stateIdx - i) & (MAX_HIST - 1)].repetition)
             return true;
-    }
     return false;
 }
 
