@@ -1,0 +1,11 @@
+# Findings zizmor reports that this tree keeps, each with the reason. A rule is
+# ignored per FILE, not per line, because a line number moves with every edit
+# above it; each file named here has exactly one occurrence of its rule.
+rules:
+  # softprops/action-gh-release in upstream's release plumbing. Both steps run
+  # only on official-stockfish/Stockfish (`github.repository ==` guards), so a
+  # rewrite onto the gh CLI could not be exercised by any run on this fork.
+  superfluous-actions:
+    ignore:
+      - stockfish.yml
+      - upload_binaries.yml
