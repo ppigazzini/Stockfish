@@ -424,7 +424,7 @@ jobs:
              !.output
 
       - name: Save Homebrew packages
-        if: github.ref == 'refs/heads/master' && steps.cache-brew.outputs.cache-hit != 'true'
+        if: github.ref_name == github.event.repository.default_branch && steps.cache-brew.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@v6.1.0
         with:
@@ -474,7 +474,7 @@ jobs:
           STEPS_CACHE_QEMU_OUTPUTS_CACHE_HIT: ${{ steps.cache-qemu.outputs.cache-hit }}
 
       - name: Save qemu-user deb
-        if: github.ref == 'refs/heads/master' && steps.cache-qemu.outputs.cache-hit != 'true'
+        if: github.ref_name == github.event.repository.default_branch && steps.cache-qemu.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@v6.1.0
         with:

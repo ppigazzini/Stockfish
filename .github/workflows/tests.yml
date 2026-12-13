@@ -10,7 +10,10 @@ jobs:
   Test-Targets:
     name: ${{ matrix.config.name }}
     runs-on: ${{ matrix.config.os }}
-    timeout-minutes: 50
+    # Sized for a run whose caches miss. Uncached, macOS 15 GCC 11 spends 13
+    # minutes on Homebrew packages and 27 on gcc@11 before it builds, and the
+    # save that would spare the next run is the job's last step.
+    timeout-minutes: 90
     env:
       COMPCXX: ${{ matrix.config.compiler }}
       COMP: ${{ matrix.config.comp }}
@@ -454,7 +457,7 @@ jobs:
           ../tests/reprosearch.sh
 
       - name: Save Homebrew packages
-        if: runner.os == 'macOS' && github.ref == 'refs/heads/master' && steps.cache-brew.outputs.cache-hit != 'true'
+        if: runner.os == 'macOS' && github.ref_name == github.event.repository.default_branch && steps.cache-brew.outputs.cache-hit != 'true'
         continue-on-error: true
         uses: actions/cache/save@v6.1.0
         with:
