@@ -36,7 +36,7 @@
 #include "movegen.h"
 #include "zobrist.h"
 #include "basetypes.h"
-#include "../platform/platform.h"
+#include "compiler.h"
 
 #ifdef USE_AVX512ICL
     #include <immintrin.h>
