@@ -46,18 +46,21 @@ transport.
 standard output stream and a diagnostic dump printed onto it are not things the engine needs in
 order to search. It owns `sync_cout`/`sync_endl` and the `dbg_hit_on` / `dbg_mean_of` /
 `dbg_stdev_of` / `dbg_extremes_of` / `dbg_correl_of` counters that `dbg_print` dumps. Nothing under
-`src/engine/` includes `console.h`, and `tests/linkcheck.sh` fails the engine-to-shell edge that
-including it would create -- the engine reaches output through the `OutputSink` seam instead.
+`src/engine/` includes `console.h`: `tests/depcheck.sh` fails the engine-to-shell include that would
+create and `tests/linkcheck.sh` the symbol reference that using it would -- the engine reaches
+output through the `OutputSink` seam instead.
 
 ## The composition root
 
 `engine.cpp` is also where the engine's seams are filled. The engine declares each hook, this
 file fills it, and `host.cpp` takes **one const snapshot** of the filled set. The snapshot is
 the thing that travels: `SharedState` carries it as a `const Host&` and each `Worker` unpacks it
-at construction. Nothing outside this file writes a seam.
+at construction. Nothing else in the shell writes a seam; the one other writer in `src/` is
+`HeadlessRunner::run` (`src/engine/search_go.cpp`), which registers its own worker set for the
+length of a multi-worker headless search and takes its own snapshot after it.
 
-**The snapshot is taken once, in `resize_threads`, and that is the only site.** It sits after
-the `set_parallel_for` and `set_worker_set` calls and before `threads.set` builds the Workers,
+**The shell takes the snapshot once, in `resize_threads`, and that is its only site.** It sits
+after the `set_parallel_for` and `set_worker_set` calls and before `threads.set` builds the Workers,
 because a Worker binds the snapshot for the life of the pool: taken one line earlier it would
 hold the inline parallel-for and the refusing worker set, and the search would run, report no
 workers and return a plausible number.
@@ -66,8 +69,8 @@ workers and return a plausible number.
 function pointers and a `ctx`, not the state behind them. `SyzygyPath`'s handler calls
 `Tablebases::init`, which reloads the tables the tablebase seam reads through its `ctx`; the
 pointers are the same pointers and no Worker has to be rebuilt. **Changing which function a
-seam calls is the thing that needs a fresh snapshot**, and today only pool construction does
-that.
+seam calls is the thing that needs a fresh snapshot**, and in the shell only pool construction
+does that.
 
 ```cpp
 // src/engine/output_sink.h -- the engine declares the seam.
@@ -162,9 +165,11 @@ without reading standard input at all. That is what makes `stockfish bench` usab
 during a search. It is also why end-of-input has to be treated as `quit` -- a pipe that closes
 mid-search must end the process rather than leave a detached search running.
 
-**Every command that mutates engine state goes through `UCIEngine::apply_idle`**, which stops
-the search, waits for it, then applies the change. `setoption` is its caller; `export_net` writes
-the embedded file and touches nothing a worker holds, so it does not stop the search:
+**`setoption` goes through `UCIEngine::apply_idle`**, which stops the search, waits for it, then
+applies the change. `export_net` writes the embedded file and touches nothing a worker holds, so it
+does not stop the search. `ucinewgame` clears the table and the histories every worker holds and
+does not go through it either -- [the deadlock below](#the-deadlock-a-handler-that-waits-can-reach)
+is what that costs:
 
 ```sh
 git grep -n 'apply_idle' -- src
@@ -239,8 +244,8 @@ the options the engine has a field for; `Hash`, `EvalFile`, `SyzygyPath`, `UCI_C
 
 `ucioption.cpp` implements the protocol with five types -- check, spin, combo, button, string --
 chosen by which `Option` constructor is used. **No registered option is a combo**: the two-`const
-char*` constructor that sets `type("combo")` has no caller in `src/`, so that arm of
-`Option::operator=` and of `operator<<` is unexercised by anything but a `Tune` run.
+char*` constructor that sets `type("combo")` has no caller in `src/`, and `Tune::make_option`
+registers spins only, so that arm of `Option::operator=` and of `operator<<` is unexercised.
 
 Out:
 
@@ -254,7 +259,8 @@ case-insensitively. `insertOrder` must therefore be a **member** of `OptionsMap`
 function-local `static` in `add()`: one counter shared by every map ever constructed would make a
 second `OptionsMap` start numbering where the first stopped, putting every one of its options
 outside the range `operator<<` scans and dropping the whole `uci` handshake with no diagnostic.
-Nothing constructs a second one today, so this is a bound rather than a repair.
+The one other `OptionsMap` in `src/` is the local `comboMap` that `Option::operator=` builds for a
+combo, which no registered option reaches, so this is a bound rather than a repair.
 
 In:
 
@@ -299,35 +305,32 @@ return thread-allocation text on success; `Hash`, `SyzygyPath`, `EvalFile`, `Cle
 **Not fixed.** Four lines against a stock binary:
 
 ```sh
-printf 'uci\nisready\ngo infinite\nsetoption name Hash value 32\nquit\n' | ./src/stockfish
+printf 'uci\nisready\ngo infinite\nucinewgame\nquit\n' | ./src/stockfish
 ```
 
-The engine never exits. It is not slow -- it is unreachable: `stop` and `quit` are no longer
-read, so nothing in the protocol can recover it.
+The engine never exits. It is not slow -- it is unreachable: once the reader blocks, `stop` and
+`quit` are never read, so nothing in the protocol can recover it.
 
-`Engine::resize_threads` and `Engine::set_tt_size` (`src/shell/engine.cpp`) each open with
-`wait_for_search_finished()`, and both are reached from an option's on-change handler. That
-handler runs on the **UCI reader thread**, which is the only thread that would ever read the
-`stop` that releases the wait. The reader blocks waiting for a search that only the reader
-could end.
+`Engine::search_clear` (`src/shell/engine.cpp`) opens with `wait_for_search_finished()`, and
+`ucinewgame` calls it straight from `UCIEngine::loop`, on the **UCI reader thread** -- the only
+thread that would ever read the `stop` that releases the wait. The reader blocks waiting for a
+search that only the reader could end.
 
-The boundary is exactly whether the search ends by itself:
+The boundary is exactly whether the search ends by itself, or is stopped first:
 
 | after `go infinite` | after `go depth 20` |
 |---|---|
-| `setoption name Threads value 2` hangs | returns normally |
-| `setoption name Threads value 1` hangs -- even with no change to apply | returns normally |
-| `setoption name Hash value 32` hangs | returns normally |
-| `stop` first, then `setoption` returns normally | -- |
+| `ucinewgame` hangs | returns normally |
+| `stop` first, then `ucinewgame` returns normally | -- |
+| `setoption name Hash value 32` returns normally: `apply_idle` stops the search first | returns normally |
 
-Any option whose handler waits will do; `Threads` and `Hash` are simply the two reached here,
-and a value identical to the current one still hangs, so the wait happens before anything asks
-whether there is work to do.
+`Engine::resize_threads` and `Engine::set_tt_size` open with the same wait. They are safe from
+`setoption` only because `apply_idle` stops the search before any handler runs; a new caller that
+reaches either without stopping first inherits the hang.
 
-**The UCI specification says `setoption` is sent only while the engine is not calculating**, so
-a conforming GUI does not produce this, and that is the honest limit on its severity. It is
-still a state from which the protocol offers no way out, reachable in four lines from a stock
-binary.
+**A GUI that sends `stop` before starting a new game does not produce this**, and that is the
+honest limit on its severity. It is still a state from which the protocol offers no way out,
+reachable in four lines from a stock binary, and `tests/liveness.sh` has no case for it.
 
 A harness driving this surface must guard against generating an unbounded `go` with no `stop`
 behind it, or it hangs on this behaviour rather than reporting it -- and a leading empty token
@@ -489,9 +492,10 @@ Three properties, each of which a naive comparison gets wrong:
   present and yields nothing is a rig fault and goes red. A case whose engine printed nothing is a
   dead engine rather than a behaviour.
 
-A `.uci` file is engine input, piped raw, so a `#` line is a command the engine answers `Unknown
-command` to. The gate refuses one rather than letting the case diverge for a reason unrelated to
-what it tests.
+The gate refuses a `.uci` file carrying a `#` line. The reason its comment gives -- that the engine
+answers `Unknown command` to one -- is false: `UCIEngine::loop` ignores a line whose first token
+starts with `#`, and the gate's own driver skips such a line before sending it, so the refusal
+guards no divergence a case could show.
 
 **It sees the sessions in `tests/cases/` and the fields the filter leaves.** A command no `.uci`
 file sends is unchecked, and so is every field filtered as machine-dependent -- a `hashfull` that
@@ -518,10 +522,12 @@ Asks one question of five cases: after a command sent mid-search, does the engin
 **Every other gate compares against a known-good answer and is therefore blind to a hang.**
 `golden.sh` compares text, `instrumented.py` looks for substrings, `signature.sh` counts nodes; to
 all three a wedged engine is the harness timing out, and a harness timeout is a rig fault rather
-than a detection. Four defects of exactly that class are known on this surface -- the `setoption`
-during `go infinite` above, an `export_net` under live workers, a `go movetime 0`, and a critical
-error raised while workers sit inside a tablebase probe. None of them changes an answer; each
-stops there being one.
+than a detection. The five cases are four defects of exactly that class, each held answered: a
+`setoption` during `go infinite` (twice, once for `Hash` and once for `NumaPolicy`), an
+`export_net` under live workers, a `go movetime 0`, and a critical error raised while workers sit
+inside a tablebase probe. None of them changes an answer; each would stop there being one. The
+`ucinewgame` hang [above](#the-deadlock-a-handler-that-waits-can-reach) is of the same class and
+is not a case.
 
 So the deadline is not a detail of the gate, it is the gate. `tests/uci_driver.py during` owns it
 and reports HANG explicitly; this script is the case table.
@@ -537,7 +543,7 @@ Dispatched by `golden.yml`, which already builds the engine and fetches the corp
 ### `tests/uci_driver.py`
 
 ```sh
-python3 tests/uci_driver.py smoke          # 15 surfaces, exit 0 or 1, ~2s
+python3 tests/uci_driver.py smoke          # every surface, exit 0 or 1, ~2s
 python3 tests/uci_driver.py bench          # and compare to the anchor in git log
 python3 tests/uci_driver.py perft --full   # tests/perft.sh's list, without expect
 python3 tests/uci_driver.py repro          # tests/reprosearch.sh's, without expect
@@ -570,8 +576,8 @@ and the two scripts are what run.
 
 **`during` is the liveness shape.** It is the only way to reach the engine while it is searching;
 everything else is request/response. It owns a deadline and reports a wedge *as a wedge* rather
-than as a harness timeout. Its control passes; `--then 'setoption name Hash value 32'` hangs, and
-that is the live defect above rather than a driver fault.
+than as a harness timeout. Its control passes; `--then ucinewgame` hangs, and that is the live
+defect above rather than a driver fault.
 
 `bench` reads the expected node count out of `git log`, never from a constant, and
 `negative_control.sh uci_driver` is what shows that comparison can fail: the same futility mutation
