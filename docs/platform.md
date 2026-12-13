@@ -23,14 +23,16 @@ dispatch.
 | what actually calls the OS | `src/platform/memory.cpp` | `aligned_large_pages_alloc_with_hint` |
 | which CPUs are on which node | `src/platform/numa.cpp` | `NumaConfig::from_system` |
 | whether to bind at all, and where | `src/platform/numa.cpp` | `suggests_binding_threads`, `distribute_threads_among_numa_nodes` |
-| one copy of a network per node | `src/platform/numa.h` | `NumaReplicated`, `LazyNumaReplicated` |
+| one copy per node | `src/platform/numa.h` | `NumaReplicated`, `LazyNumaReplicated` |
 | one copy per machine | `src/platform/numa_shared.h`, `src/platform/shm.h` | `LazyNumaReplicatedSystemWide`, `SystemWideSharedConstant` |
 | the POSIX segment, the socket, the temp root | `src/platform/shm_unix.h` | `UniqueFd`, `InitLock`, `TempRoot` |
 | a thread with a stack the search fits in | `src/platform/thread_native.h` | `NativeThread` |
 | which ISA tier this CPU runs | `src/universal/entry_x86.cpp` | `dispatch` |
 
 It is the largest per-platform surface in the tree and the one `bench` exercises least: a
-single-threaded run on one node touches the allocator and nothing else here. `numa.h` alone is
+single-threaded run on one node allocates, reads the topology, spawns one search thread and, on
+Linux, creates the network's shared-memory segment with no peer to serve, and it binds no thread,
+replicates across no node and attaches to no other process's segment. `numa.h` alone is
 the largest header in `src/`, and `shm.h` plus `shm_unix.h` come to more again:
 
 ```sh
@@ -77,7 +79,7 @@ the hint would be set on every allocation and the run would still produce a numb
 Every allocation goes through the free functions `arena_alloc`, `arena_alloc_hinted` and
 `arena_free`, never through `arena()` directly, because those three maintain
 `arena_live_blocks()` -- the count `set_arena` checks before it swaps an allocator out. That
-counter is compiled only under `!NDEBUG`, so **the shipped build has nothing watching the one
+counter is updated only under `!NDEBUG`, so **the shipped build has nothing watching the one
 failure on this seam that reports nothing at all**: a block taken from one allocator and
 released by another is heap corruption with no diagnostic.
 
@@ -100,8 +102,10 @@ grep -n 'arenaInstaller\|ThreadPool threads' src/shell/engine.h
 ```
 
 Large pages need privilege on Windows (`OpenProcessToken`, `LookupPrivilegeValueA`, resolved
-as function pointers) and `MADV_HUGEPAGE` on Linux. `has_large_pages()` reports whether the
-request succeeded; the engine runs either way.
+as function pointers) and `MADV_HUGEPAGE` on Linux. `has_large_pages()` answers whether they are
+available -- on Windows by trying one 2 MB allocation, on Linux by whether `MADV_HUGEPAGE` was
+defined at compile time, which says nothing about whether the kernel grants one. The engine runs
+either way.
 
 `memory_deleter` and `memory_allocator` are the templates that pair a custom allocator with a
 `unique_ptr`, so an aligned block is freed by the function that allocated it. They live in
@@ -126,10 +130,10 @@ worth stating exactly, because the obvious reading of "template-bound" gets it w
 compiler sees the same code in the same place.
 
 What genuinely cannot follow is instantiated by consumers: `execute_on_numa_node`, which
-`thread.cpp` calls with two different callables, and `NumaReplicated<T>` /
-`LazyNumaReplicated<T>` / `NumaReplicationContext`, which `numa_shared.h` and `thread.h`
-instantiate. The one-line accessors stay too, for the ordinary reason -- a call is worse than
-an inline body for `num_cpus()`.
+`thread.cpp` calls with two different callables, and the class templates `NumaReplicated<T>` and
+`LazyNumaReplicated<T>`. Nothing in `src/` or `tests/` instantiates either of those two, so no
+build compiles their member bodies. The one-line accessors stay too, for the ordinary reason -- a
+call is worse than an inline body for `num_cpus()`.
 
 **The namespace-scope affinity read must be one copy per program, and the keyword that decides
 that is the one it is missing:**
@@ -179,11 +183,11 @@ handled at runtime, because Windows 10 reports a `GroupCount` of zero and the ne
 clamps it to one.
 
 **`add_cpu_to_node` and `add_cpu_range_to_node` are `[[nodiscard]]`.** They return false when
-the CPU is already present and leave the structure unmodified, and every caller in the tree
-discards that answer -- but each discards it for a different reason: a system enumeration that
-cannot repeat an index, a merge over disjoint domains, an empty config nothing can collide
-with. `[[nodiscard]]` is what forces each site to write `(void)` and say which reason applies,
-so a new caller cannot inherit the silence.
+the CPU is already present and leave the structure unmodified. `NumaConfig::from_string` reads the
+answer and refuses a policy string naming a CPU twice; every other caller discards it, each for a
+different reason: a system enumeration that cannot repeat an index, a merge over disjoint domains,
+an empty config nothing can collide with. `[[nodiscard]]` is what forces each site to write
+`(void)` and say which reason applies, so a new caller cannot inherit the silence.
 
 ```sh
 grep -n '(void) .*add_cpu' src/platform/numa.cpp
@@ -216,13 +220,16 @@ Three shapes, differing in when the copy is made:
 | `LazyNumaReplicated<T>` | one copy per node, on first access from that node |
 | `LazyNumaReplicatedSystemWide<T>` | the same, in shared memory so other processes attach instead of copying |
 
-The subject is the NNUE network. A thread evaluating against a network resident on another
-socket pays cross-node latency on every leaf, which is most of what the engine does. Lazy
-replication means a single-socket machine pays for one copy.
+The subject is the NNUE network, and only the third shape holds it: `Engine::network` is a
+`LazyNumaReplicatedSystemWide<Network>`, and the first two have no instantiation in the tree. A
+thread evaluating against a network resident on another socket pays cross-node latency on every
+leaf, which is most of what the engine does. Lazy replication means a single-socket machine pays
+for one copy.
 
-`NumaReplicationContext` owns the set and the tokens; `NumaReplicatedBase` is the non-template
-base it tracks them through. `NumaReplicated` and `LazyNumaReplicated` both take that context
-by `explicit` constructor: a handle is not a thing that should silently become an owner.
+`NumaReplicationContext` owns the `NumaConfig` and the set of replicated objects, and calls each
+one's `on_numa_config_changed` when the config is replaced; `NumaReplicatedBase` is the
+non-template base it tracks them through. `NumaReplicated` and `LazyNumaReplicated` both take that
+context by `explicit` constructor: a handle is not a thing that should silently become an owner.
 
 ## `shm.h`, `shm_unix.h` -- cross-process sharing
 
@@ -257,7 +264,9 @@ executable's path is what distinguishes them.
 - One process acts as **server** and holds the segment; others attach as clients. The server
   runs a thread to serve them, which is why `SIGPIPE` has to be handled: a client disappearing
   mid-write would otherwise kill the server process.
-- `memfd_create` is used where available and checked for at runtime rather than assumed.
+- `memfd_create` is used where the headers define `MFD_CLOEXEC`, decided at compile time; elsewhere
+  a `mkstemp` file in the per-user root, unlinked at once, stands in. Either failing at run time
+  makes `open` return false, and the constant falls back to a local copy.
 
 **Where the per-user root lives is an environment question, not a constant.** `TempRoot`
 proposes `<base>/stockfish-<uid>` at mode 0700 and reads the base from `XDG_RUNTIME_DIR`, then
@@ -328,8 +337,9 @@ that is `std::terminate`. The two checks above are dead code there.
 
 A universal binary contains the engine compiled several times, once per instruction-set tier,
 and picks at startup. `entry_x86.cpp`, `entry_arm64.cpp` and `entry_riscv64.cpp` are the
-per-architecture entry points that do the picking -- `__builtin_cpu_supports` and `cpuid` on
-x86, `getauxval`/hwcaps and `sysctl` elsewhere.
+per-architecture entry points that do the picking -- `__builtin_cpu_supports` and
+`__builtin_cpu_is` on x86, where macOS also needs `sysctlbyname` to wake AVX-512 first;
+`getauxval` hwcaps on Linux arm64 and riscv64, and `IsProcessorFeaturePresent` on Windows arm64.
 
 `dispatch` in `entry_x86.cpp` is an ordered ladder from `x86-64` up to `x86-64-avx512icl`, and
 two rungs are decided by something other than a feature bit: `has_slow_bmi2()` sends a CPU with
@@ -359,13 +369,17 @@ translation unit compiles at a different standard from the rest of the engine.
 
 ## What the gates reach
 
-`bench` is single-threaded, runs on one node, sets no `SyzygyPath` and needs no shared memory.
-It therefore exercises the allocator and nothing else described here.
+`bench` is single-threaded, runs on one node and sets no `SyzygyPath`. It allocates, discovers
+the topology, spawns its one search thread with the large stack, and on Linux creates the
+network's shared-memory segment with no peer to serve -- the
+`info string Network replica 1: Shared memory.` line in its output names the path it took. It
+binds no thread, replicates across no node and attaches to no peer.
 
-The topology paths, the binding, the replication and the shared-memory server are covered by
-the compile matrix -- which proves they build on every target -- and by whatever a developer
-runs by hand. `tests/instrumented.py` drives multi-threaded searches under the sanitizer
-lanes, which is the only automated coverage the threading path gets.
+The binding and the replication across nodes run only where the config holds more than one node,
+so what covers them is the compile matrix -- which proves they build on every target -- and
+whatever a developer runs by hand on such a host. The shared-memory server facing a peer that dies
+is the nightly `fuzz.py --harness shm` row below. Multi-threaded searches run under the sanitizer
+lanes through `tests/instrumented.py`, and with four threads in `tests/liveness.sh`.
 
 A change here is therefore a change whose correctness the gates largely do not establish.
 
