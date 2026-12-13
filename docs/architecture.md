@@ -589,7 +589,7 @@ would give a different answer on every runner.
 
 | mode | when | verdict |
 |---|---|---|
-| `native` | clang finds libc++ on its own search path, as on a runner with `libc++-17-dev` | absolute: a finding is a finding |
+| `native` | clang finds libc++ on its own search path, as in the lane's `iwyu-17` container | absolute: a finding is a finding |
 | `shim` | no libc++ package; the pinned copy under `resources/iwyu/llvm` is reached with `-nostdinc++ -isystem` | differential only |
 
 Shim mode exists because the reconstruction does not reproduce the lane. IWYU needs

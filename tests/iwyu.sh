@@ -10,8 +10,8 @@
 #
 # TWO MODES, AND THEY DO NOT PROVE THE SAME THING
 #
-#   native -- clang finds libc++ on its own search path, which is what a runner
-#   with libc++-17-dev installed looks like. IWYU detects libc++, auto-loads its
+#   native -- clang finds libc++ on its own search path, which is what the
+#   lane's iwyu-17 container looks like. IWYU detects libc++, auto-loads its
 #   own libcxx.imp, and the flags are exactly the workflow's. A finding is a
 #   finding: this mode returns an ABSOLUTE verdict.
 #
