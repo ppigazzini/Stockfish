@@ -1,11 +1,17 @@
 name: IWYU
 on:
   workflow_call:
+# Least privilege at the workflow level so a job added later inherits it.
+# A job needing more declares it and that grant wins.
+permissions:
+  contents: read
+
 jobs:
   Analyzers:
     name: Check includes
     runs-on: ubuntu-latest
     container: ghcr.io/official-stockfish/compiler-images:iwyu-17
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: Stockfish/src
