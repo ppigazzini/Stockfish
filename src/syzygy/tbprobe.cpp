@@ -48,6 +48,8 @@
 #include "../types.h"
 #include "../ucioption.h"
 #include "../zobrist.h"
+#include "../basetypes.h"
+#include "../platform.h"
 
 #ifndef _WIN32
     #include <fcntl.h>
