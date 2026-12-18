@@ -546,7 +546,9 @@ previous search's time management, and it is an uninitialised read the first tim
 
 **Under `nodestime` the clock is not a clock.** Remaining time, increment, move overhead and
 `limits.movetime` are all multiplied into node counts, and `TimeManagement::elapsed` returns nodes
-instead of milliseconds. The `time` a GUI is told stays real milliseconds, because `output_pv` calls
+instead of milliseconds. The constants fitted to a clock -- `originalTimeAdjust` and the ones built
+on `logTimeInSec` -- are read off the count divided back by `scaleFactor`, so a game spends the same
+share of its budget in either unit. The `time` a GUI is told stays real milliseconds, because `output_pv` calls
 `elapsed_time()` rather than `elapsed()` -- the GUI asked how long the engine thought, not how the
 engine chose to count.
 
