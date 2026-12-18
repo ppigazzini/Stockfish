@@ -265,14 +265,16 @@ grep -nE 'sort_(all|quiets)\(' src/engine/movepick.cpp
 
 Both have a body per tier. Under `USE_AVX512` the first sixteen moves to be sorted go through
 `MoveSorter`, a register-resident insertion sort, and a scalar insertion finishes the rest;
-`sort_quiets` there tests the limit eight moves to a compare. Under `USE_AVX2` there is no sorter,
-and `sort_quiets` tests the limit four moves to a compare and inserts each move that passes. Below
+`sort_quiets` there tests the limit eight moves to a compare, and at `avx512icl` hands a list of 64
+moves or fewer to `route_quiets`, which sorts the moves that pass with a bitonic network and places
+every move with one displacement map, no branch per move. Under `USE_AVX2` there is no sorter, and
+`sort_quiets` tests the limit four moves to a compare and inserts each move that passes. Below
 AVX2, `sort_all` is the scalar insertion and `sort_quiets` is `partial_insertion_sort`, which under
-gcc and clang ranks the first 32 moves that pass through a vector-extension `MoveSorter` and inserts
-the rest; on NEON `sort_all` takes that sorter too. **Every
-body must produce the same order**, ties and the unsorted remainder included, or one tier disagrees
-with the others on move ordering; nothing local checks it and the bench signature across the
-compile matrix is the whole proof ([tooling-ci.md](tooling-ci.md)).
+gcc and clang ranks the first 32 moves that pass through a vector-extension `MoveSorter` and
+inserts the rest; on NEON `sort_all` takes that sorter too. **Every body must produce the same
+order**, ties and the unsorted remainder included, or one tier disagrees with the others on move
+ordering; nothing local checks it and the bench signature across the compile matrix is the whole
+proof ([tooling-ci.md](tooling-ci.md)).
 
 The `skipQuiets` flag is a member `next_move` re-reads on every call rather than an argument fixed
 at construction, because the search sets it mid-node through `MovePicker::skip_quiet_moves`, called
