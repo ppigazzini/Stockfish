@@ -171,6 +171,9 @@ struct RootMove {
         pv.push_back(m);
         previousPV.push_back(m);
     }
+    void
+    update_pv(Value value, Value alpha, Value beta, int selectiveDepth, const PVMoves& childPv);
+    void update_statistics(Value value, u64 nodesSearched);
     bool extract_ponder_from_tt(const TranspositionTable& tt, Position& pos);
     bool is_inexact() const { return inexactLower || inexactUpper; }
     bool is_exact_loss() const {
@@ -223,10 +226,10 @@ struct LimitsType {
     // edge. An unparseable token is dropped where it is parsed, and an empty
     // list still means "search every legal move".
     std::vector<Move> searchmoves;
-    TimePoint                time[COLOR_NB], inc[COLOR_NB], npmsec, movetime, startTime;
-    int                      movestogo, depth, mate, perft, infinite;
-    u64                      nodes;
-    bool                     ponderMode;
+    TimePoint         time[COLOR_NB], inc[COLOR_NB], npmsec, movetime, startTime;
+    int               movestogo, depth, mate, perft, infinite;
+    u64               nodes;
+    bool              ponderMode;
 };
 
 
@@ -240,12 +243,12 @@ struct LimitsType {
 // Widening it to the live option map would make a search impossible to start
 // without the shell's option model behind it; see searchoptions.h.
 struct SharedState {
-    SharedState(const SearchOptions&                  opts,
-                TranspositionTable&                   transpositionTable,
+    SharedState(const SearchOptions&                         opts,
+                TranspositionTable&                          transpositionTable,
                 std::map<HistoryBankIndex, SharedHistories>& sharedHists,
-                std::atomic<bool>&                    stopFlagRef,
-                std::atomic<bool>&                    increaseDepthFlagRef,
-                const Host&                           hostRef) :
+                std::atomic<bool>&                           stopFlagRef,
+                std::atomic<bool>&                           increaseDepthFlagRef,
+                const Host&                                  hostRef) :
         options(opts),
         tt(transpositionTable),
         sharedHistories(sharedHists),
@@ -253,15 +256,15 @@ struct SharedState {
         stopFlag(stopFlagRef),
         increaseDepthFlag(increaseDepthFlagRef) {}
 
-    const SearchOptions&                  options;
-    TranspositionTable&                   tt;
+    const SearchOptions&                         options;
+    TranspositionTable&                          tt;
     std::map<HistoryBankIndex, SharedHistories>& sharedHistories;
 
     // The seams this engine was built against, owned by whoever built it. A
     // SharedState is copied BY VALUE into ThreadPool::set and dropped there, so
     // the referent has to outlive the Workers rather than the pool -- the same
     // rule shell/engine.h states for the option snapshot, for the same reason.
-    const Host&                           host;
+    const Host& host;
 
     // The two flags every worker shares. Plain std::atomic rather than a host
     // handle, so the engine names no platform type to reach them: the host owns
@@ -360,9 +363,7 @@ class SearchManager {
 
     void check_time(Search::Worker& worker);
 
-    void output_pv(Search::Worker&           worker,
-                   const TranspositionTable& tt,
-                   Depth                     depth);
+    void output_pv(Search::Worker& worker, const TranspositionTable& tt, Depth depth);
 
     // Keep an initial value on every member below: the constructor binds only
     // `updates`, so these initialisers are the whole reason a manager is valid
@@ -399,8 +400,8 @@ class SearchManager {
     // a function-local static with a dynamic initialiser carries a
     // thread-safe-initialisation guard tested on every call, and this is a
     // member load beside callsCnt.
-    TimePoint lastInfoTime = 0;
-    std::atomic_bool          ponder             = false;
+    TimePoint        lastInfoTime = 0;
+    std::atomic_bool ponder       = false;
 
     std::array<Value, 4> iterValue;
     double               previousTimeReduction    = 0.85;
@@ -437,6 +438,7 @@ Worker* best_worker(const std::vector<Worker*>& workers);
 
 class Worker {
     friend Worker* best_worker(const std::vector<Worker*>& workers);
+
    public:
     Worker(SharedState&, std::unique_ptr<SearchManager>, usize, usize, usize, HistoryBankIndex);
 
@@ -483,12 +485,13 @@ class Worker {
     CapturePieceToHistory         captureHistory;
     ContinuationCorrectionHistory continuationCorrectionHistory;
 
-    TTMoveHistory    ttMoveHistory;
-    SharedHistories& sharedHistory;
+    TTMoveHistory             ttMoveHistory;
+    SharedHistories&          sharedHistory;
     ContinuationHistoryBlock& continuationHistory;
 
    private:
     bool iterative_deepening();
+    void search_aspiration_window(Stack* ss, usize multiPV, int searchAgainCounter);
 
     void
     do_move(Position& pos, const Move move, const bool givesCheck, const bool capture, Stack& ss);
@@ -531,15 +534,15 @@ class Worker {
 
     Tablebases::Config tbConfig;
 
-    const SearchOptions&                                     options;
-    TranspositionTable&                                      tt;
+    const SearchOptions& options;
+    TranspositionTable&  tt;
 
     // The seams, unpacked from SharedState the way the flags below are and for
     // the same reason. A REFERENCE: its binding is fixed at construction, so the
     // compiler may hoist the load of the handle's address out of the node, which
     // is what keeps the per-node tablebase probe at one added offset rather than
     // a reload after every call that might alias `this`.
-    const Host&                                              host;
+    const Host& host;
 
     // The two flags every worker shares. stopFlag is the one on the hot path:
     // search() reads it at the top of every non-root node and again after every
@@ -556,8 +559,8 @@ class Worker {
     //
     // They come in through SharedState, so they are available at construction
     // and the engine still names no host type to reach them.
-    std::atomic<bool>&                                       stopFlag;
-    std::atomic<bool>&                                       increaseDepthFlag;
+    std::atomic<bool>& stopFlag;
+    std::atomic<bool>& increaseDepthFlag;
 
     // The replica for THIS worker's NUMA node. A POINTER, null from construction
     // until ensure_network_replicated sets it.

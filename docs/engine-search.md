@@ -390,8 +390,10 @@ describe a two-worker search as having done half its work.
 ## `search.cpp` -- the driver
 
 `Worker::iterative_deepening` is what every thread runs, and it is three nested loops rather than
-one: the depth loop, the MultiPV loop, and the aspiration re-search loop. `search<Root>` is called
-from the innermost, so a single root position is searched many times.
+one: the depth loop, the MultiPV loop, and the aspiration re-search loop, which is
+`Worker::search_aspiration_window`. `search<Root>` is called from the innermost, so a single root
+position is searched many times. A stop inside a later PV line is repaired by
+`recover_aborted_multipv`, which keeps an aborted line from overtaking a proven loss above it.
 
 The `Stack` array is allocated here -- `Stack stack[MAX_PLY + 10]`, with `ss = stack + 7` -- and the
 seven-slot lead is what makes `(ss - 7)` legal at ply zero. `update_continuation_histories(ss - 1)`
@@ -442,7 +444,7 @@ with different window widths** -- one of the ways Lazy SMP diverges
 ([multithreading.md](multithreading.md)).
 
 Output during a fail is throttled by node count rather than depth, and only in single-PV: a
-re-search reports when `mainThread && multiPV == 1 && nodes > NODES_LIMIT_OUTPUT`, because depth is
+re-search reports when `is_mainthread() && multiPV == 1 && nodes > NODES_LIMIT_OUTPUT`, because depth is
 reached quickly at the start of a search and some GUIs do not cope with the volume.
 
 **The between-iterations time decision lives here, not in `timeman.cpp`.** `tm.optimum()` is
