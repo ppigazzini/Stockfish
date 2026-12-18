@@ -432,7 +432,7 @@ fault rather than reporting the whole run clean.
 The `net` header property passes because the loader validates the header: flip a bit in it and
 the engine answers `ERROR: Network evaluation parameters compatible with the engine must be
 available` and does not load the file. A flipped bit in the description, free text the reader
-keeps and never checks, is accepted with the evaluation unmoved. That is the engine being
+skips, is accepted with the evaluation unmoved. That is the engine being
 correct, not the check being weak, and the check is what tells the two apart.
 
 **The seed prints first, and every finding prints the seed that produced it.** A fuzz run whose

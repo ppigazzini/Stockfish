@@ -320,27 +320,27 @@ checked against its own hash by `Detail::read_parameters`:
 |---|---|---|
 | 0-3 | `Version` (`nnue_common.h`) | `read_header` |
 | 4-7 | architecture hash | `read_parameters`, against `Network::hash` |
-| 8-11 | description length | grown against the stream, never trusted |
-| 12.. | description | -- |
+| 8-11 | description length | spent on the stream, never on an allocation |
+| 12.. | description, which nothing reads | skipped |
 | then | `LayerStackTableHash`, then `RawLayerStacks` | `read_parameters`, each against the build's own |
 | then | stored stack count | `read_parameters`: at least 1, at most `LayerStacks` |
 | then | `RawLayerStacks` fallback entries, `u16` each | `read_parameters`: each below `RawLayerStacks` and naming a slot that falls back to itself, and those slots counting exactly the stored stacks |
 | then | `FeatureTransformer` section | its own hash word |
 | then | `NetworkArchitecture` x the stored stack count | one hash word each |
 
-The description length is the one field a reader would naively `resize()` on. It is a `u32`
-straight out of the file, so the loop in `read_header` grows the string in 4 KiB chunks and
-refuses as soon as the stream delivers fewer bytes than the header promised. **A declared length
-is not evidence; a delivered byte is.** The obvious `tellg`/`seekg` form would also have refused
-the shipped network, whose `MemoryBuffer` implements no seeking.
+The description length is a `u32` straight out of the file, so `read_header` spends it on
+`stream.ignore`, which allocates nothing and stops where the bytes do. A header that promises more
+than the file holds leaves `eofbit` set and is refused. **A declared length is not evidence; a
+delivered byte is.** The obvious `tellg`/`seekg` form would also have refused the shipped network,
+whose `MemoryBuffer` implements no seeking.
 
 `read_parameters` ends on `stream.peek() == eof`, so trailing bytes are a refusal too.
 
 **A failed read has already overwritten the live network.** Sections are read straight into the
 resident object, so a file with a good `FeatureTransformer` and a bad later section leaves the net
 half one file and half the other. `load_external` and `load_internal` answer that by clearing
-`evalFile.current` and `netDescription` on failure: the engine then either reloads on the next
-selection or refuses to search, and both are states this seam already knows how to be in.
+`evalFile.current` on failure: the engine then either reloads on the next selection or refuses to
+search, and both are states this seam already knows how to be in.
 
 ### Every array is plain little-endian
 

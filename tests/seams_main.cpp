@@ -557,7 +557,7 @@ int main(int argc, char** argv) {
         return fail("no such directory: " + netDir.string());
 
     auto                 net = std::make_unique<Eval::NNUE::Network>();
-    Eval::NNUE::EvalFile evalFile{std::nullopt, ""};
+    Eval::NNUE::EvalFile evalFile{std::nullopt};
     net->load(netDir, std::filesystem::path{}, evalFile);
     if (!evalFile.current.has_value())
         return fail("no net named " + std::string(Eval::NNUE::EvalFile::defaultName)

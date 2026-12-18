@@ -491,8 +491,8 @@ def harness_net(rng, deadline, findings):
     What the format does define is the header, and the engine must refuse a file
     whose header contradicts it. Measured here: a flipped bit anywhere in those
     12 bytes gives 5 ERROR lines, exit 1, and no evaluation, while a flipped bit
-    in the description -- free text the reader keeps but never checks -- is
-    accepted with the evaluation unmoved.
+    in the description -- free text the reader skips -- is accepted with the
+    evaluation unmoved.
 
     So the mutation is aimed at the header half the time and the claim is chosen
     by where the bytes ACTUALLY landed. Past the header what is left is

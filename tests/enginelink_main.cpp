@@ -303,7 +303,7 @@ int main(int argc, char** argv) {
 
     // Heap, not stack: the network is tens of megabytes.
     auto             net = std::make_unique<Eval::NNUE::Network>();
-    Eval::NNUE::EvalFile evalFile{std::nullopt, ""};
+    Eval::NNUE::EvalFile evalFile{std::nullopt};
     // An empty path means "your default name", which is the only name that is
     // guaranteed to match the feature set these objects were compiled for.
     net->load(netDir, std::filesystem::path{}, evalFile);

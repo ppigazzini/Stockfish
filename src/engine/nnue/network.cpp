@@ -27,7 +27,7 @@
 #include <fstream>
 #include <iostream>
 #include <optional>
-#include <type_traits>
+#include <string>
 #include <vector>
 #include <filesystem>
 
@@ -269,17 +269,10 @@ void Network::load_external(const fs::path& dir, const fs::path& evalfilePath, E
     if (!stream)
         return;  // nothing was opened, so nothing was overwritten
 
-    auto description = load(stream);
-
-    if (description.has_value())
-    {
-        evalFile.current        = evalfilePath;
-        evalFile.netDescription = description.value();
-        return;
-    }
-
-    evalFile.current = std::nullopt;
-    evalFile.netDescription.clear();
+    if (load(stream))
+        evalFile.current = evalfilePath;
+    else
+        evalFile.current = std::nullopt;
 }
 
 
@@ -302,31 +295,24 @@ void Network::load_internal(EvalFile& evalFile) {
                         usize(gEmbeddedNNUESize));
 
     std::istream stream(&buffer);
-    auto         description = load(stream);
-
-    if (description.has_value())
-    {
-        evalFile.current        = evalFile.defaultName;
-        evalFile.netDescription = description.value();
-        return;
-    }
 
     // Same reason as load_external: the embedded net is read into the live
     // object too, and a build that embedded a bad one must not report it as
     // loaded.
-    evalFile.current = std::nullopt;
-    evalFile.netDescription.clear();
+    if (load(stream))
+        evalFile.current = evalFile.defaultName;
+    else
+        evalFile.current = std::nullopt;
 }
 
 
 void Network::initialize() { initialized = true; }
 
 
-std::optional<std::string> Network::load(std::istream& stream) {
+bool Network::load(std::istream& stream) {
     initialize();
-    std::string description;
 
-    return read_parameters(stream, description) ? std::make_optional(description) : std::nullopt;
+    return read_parameters(stream);
 }
 
 
@@ -343,8 +329,9 @@ usize Network::get_content_hash() const {
     return h;
 }
 
-// Read network header
-bool Network::read_header(std::istream& stream, u32* hashValue, std::string* desc) const {
+// Read network header. It also holds a text description of the net, which the
+// engine does not use, so the description is skipped.
+bool Network::read_header(std::istream& stream, u32* hashValue) const {
     u32 version, size;
 
     version    = read_little_endian<u32>(stream);
@@ -353,37 +340,18 @@ bool Network::read_header(std::istream& stream, u32* hashValue, std::string* des
     if (!stream || version != Version)
         return false;
 
-    // `size` is a u32 read straight out of the file and used to be handed
-    // to resize() after nothing but a version check: a 12-byte file declaring
-    // 0xFFFFFFFF took 4.7 GB of resident memory on `setoption name EvalFile`
-    // alone, with no `go` needed.
-    //
-    // The bound is the stream itself, and it is applied by GROWING as the bytes
-    // arrive rather than by asking how many there are. A declared length is not
-    // evidence; a delivered byte is. This also works on the embedded net, whose
-    // MemoryBuffer implements no seeking, so the obvious tellg/seekg form would
-    // have refused the shipped network.
-    constexpr u32 Chunk = 4096;
-    char          buf[Chunk];
-
-    desc->clear();
-    for (u32 remaining = size; remaining > 0;)
-    {
-        const u32 want = std::min(remaining, Chunk);
-        stream.read(buf, want);
-        const u32 got = u32(stream.gcount());
-        desc->append(buf, got);
-        if (got != want)
-            return false;  // the header promised more than the file holds
-        remaining -= want;
-    }
-    return !stream.fail();
+    // `size` is a u32 read straight out of the file, so it is spent on the stream
+    // and never on an allocation: ignore() stops where the bytes do, and a header
+    // that promises more than the file holds leaves eofbit set. It also works on
+    // the embedded net, whose MemoryBuffer implements no seeking.
+    stream.ignore(size);
+    return stream.good();
 }
 
 
-bool Network::read_parameters(std::istream& stream, std::string& netDescription) {
+bool Network::read_parameters(std::istream& stream) {
     u32 hashValue;
-    if (!read_header(stream, &hashValue, &netDescription))
+    if (!read_header(stream, &hashValue))
         return false;
     if (hashValue != Network::hash)
         return false;

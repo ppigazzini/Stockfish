@@ -146,7 +146,7 @@ Engine::Engine(std::optional<std::filesystem::path> path) :
     arenaInstaller(),
     binaryDirectory(path ? CommandLine::get_binary_directory(*path) : std::filesystem::path{}),
     numaContext(NumaConfig::from_system(DefaultNumaPolicy)),
-    networkFile{std::nullopt, ""},
+    networkFile{std::nullopt},
     network(numaContext, get_default_network()) {
 
     pos.set(StartFEN, false);

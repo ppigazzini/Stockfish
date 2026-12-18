@@ -80,7 +80,7 @@ extern "C" int LLVMFuzzerInitialize(int*, char***) {
     // because libFuzzer owns argv.
     const char* dir = std::getenv("SF_FUZZ_NET_DIR");
     gNet            = std::make_unique<Eval::NNUE::Network>();
-    Eval::NNUE::EvalFile evalFile{std::nullopt, ""};
+    Eval::NNUE::EvalFile evalFile{std::nullopt};
     gNet->load(std::filesystem::path(dir ? dir : "."), std::filesystem::path{}, evalFile);
     if (!evalFile.current.has_value())
     {
