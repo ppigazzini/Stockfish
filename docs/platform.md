@@ -269,6 +269,9 @@ executable's path is what distinguishes them.
 - `memfd_create` is used where the headers define `MFD_CLOEXEC`, decided at compile time; elsewhere
   a `mkstemp` file in the per-user root, unlinked at once, stands in. Either failing at run time
   makes `open` return false, and the constant falls back to a local copy.
+- On Linux the creator collapses the mapping into huge pages with `MADV_COLLAPSE` **before** it
+  writes the network, touching one byte per 2 MiB first because an empty range cannot be collapsed.
+  Collapsing afterwards faults in every small page and then copies it.
 
 **Where the per-user root lives is an environment question, not a constant.** `TempRoot`
 proposes `<base>/stockfish-<uid>` at mode 0700 and reads the base from `XDG_RUNTIME_DIR`, then
