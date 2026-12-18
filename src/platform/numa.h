@@ -567,6 +567,7 @@ class NumaConfig {
     // ','-separated cpu indices
     // supports "first-last" range syntax for cpu indices
     // For example "0-15,128-143:16-31,144-159:32-47,160-175:48-63,176-191"
+    // Only processors that exist on this system are accepted.
     static std::optional<NumaConfig> from_string(const std::string& s);
 
     NumaConfig(const NumaConfig&)            = delete;

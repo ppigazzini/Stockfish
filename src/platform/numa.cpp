@@ -403,6 +403,9 @@ NumaConfig NumaConfig::from_system([[maybe_unused]] const NumaAutoPolicy& policy
 std::optional<NumaConfig> NumaConfig::from_string(const std::string& s) {
         NumaConfig cfg = empty();
 
+        // Binding a thread to processors that do not exist would fail
+        const NumaConfig systemCfg = from_system(SystemNumaPolicy{}, false);
+
         NumaIndex n = 0;
         for (auto&& nodeStr : split(s, ":"))
         {
@@ -413,7 +416,8 @@ std::optional<NumaConfig> NumaConfig::from_string(const std::string& s) {
             if (!indices->empty())
             {
                 for (auto idx : *indices)
-                    if (!cfg.add_cpu_to_node(n, CpuIndex(idx)))
+                    if (!systemCfg.is_cpu_assigned(CpuIndex(idx))
+                        || !cfg.add_cpu_to_node(n, CpuIndex(idx)))
                         return std::nullopt;
 
                 n += 1;

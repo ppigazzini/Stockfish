@@ -185,7 +185,8 @@ clamps it to one.
 
 **`add_cpu_to_node` and `add_cpu_range_to_node` are `[[nodiscard]]`.** They return false when
 the CPU is already present and leave the structure unmodified. `NumaConfig::from_string` reads the
-answer and refuses a policy string naming a CPU twice; every other caller discards it, each for a
+answer and refuses a policy string naming a CPU twice, as it refuses one naming a CPU the
+`SystemNumaPolicy` topology does not have; every other caller discards it, each for a
 different reason: a system enumeration that cannot repeat an index, a merge over disjoint domains,
 an empty config nothing can collide with. `[[nodiscard]]` is what forces each site to write
 `(void)` and say which reason applies, so a new caller cannot inherit the silence.

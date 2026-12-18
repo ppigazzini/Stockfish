@@ -922,6 +922,15 @@ class TestInvalidOptions(metaclass=OrderedClassMembers):
         self.stockfish.send_command("isready")
         self.stockfish.equals("readyok")
 
+    def test_numa_nonexistent_cpu(self):
+        self.stockfish.send_command("setoption name NumaPolicy value 999999")
+        self.stockfish.expect("*NumaPolicy: invalid value '999999', keeping previous config.*")
+        # Below the parser's index ceiling, so the topology is what refuses it
+        self.stockfish.send_command("setoption name NumaPolicy value 65535")
+        self.stockfish.expect("*NumaPolicy: invalid value '65535', keeping previous config.*")
+        self.stockfish.send_command("isready")
+        self.stockfish.equals("readyok")
+
 
 class TestBenchFile(metaclass=OrderedClassMembers):
     def beforeEach(self):
