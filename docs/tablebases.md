@@ -299,15 +299,18 @@ where they differ ends the PV. A repetition or a fifty-move draw along the way a
 a shown PV that draws is not a PV for a win.
 
 **Step 2 extends to mate**, playing the top-ranked (minimal-DTZ) move each ply until there are no
-legal moves. The result is *a possible continuation, not a proven mating line*: DTZ-optimal play
-gives optimal mates only for simple endgames. The loop's own
-`while (rootMove.pv.size() < MAX_PLY)` is the only length bound. `RootMove::pv` is a
-`RootPVMoves`, a `std::vector<Move>` that reserves `MAX_PLY` and grows past it, so nothing about
-the storage stops the walk; what stops it mattering is the consumer. `iterative_deepening` copies
-a root PV into a `PVMoves`, a fixed `Move[MAX_PLY + 1]`, and `PVMoves::operator=` clamps at
-`MAX_PLY` and drops the tail without a word. Relax the guard and the extension prints a line the
-next iteration silently truncates, or never ends where the tables, the clock and the fifty-move
-rule all leave it running.
+legal moves. It plays a move only when the ranking read DTZ (`Config::dtzRanked`), so with WDL
+tables alone the shown PV is the one step 1 verified. A best move that only draws ends the line as
+a draw when nothing would end it later: without DTZ, or with `Syzygy50MoveRule` off, where the
+final test for a drawn position asks for a repetition alone. The result is *a possible
+continuation, not a proven mating line*: DTZ-optimal play gives optimal mates only for simple
+endgames. The loop's own `while (rootMove.pv.size() < MAX_PLY)` is the only length bound.
+`RootMove::pv` is a `RootPVMoves`, a `std::vector<Move>` that reserves `MAX_PLY` and grows past it,
+so nothing about the storage stops the walk; what stops it mattering is the consumer.
+`iterative_deepening` copies a root PV into a `PVMoves`, a fixed `Move[MAX_PLY + 1]`, and
+`PVMoves::operator=` clamps at `MAX_PLY` and drops the tail without a word. Relax the guard and the
+extension prints a line the next iteration silently truncates, or never ends where the tables, the
+clock and the fifty-move rule all leave it running.
 
 This is where the prober meets the clock. The whole function budgets itself against
 `Move Overhead` over twice the PV count, a fraction of a millisecond at the bottom of the

@@ -2509,6 +2509,8 @@ Config Tablebases::rank_root_moves(const SearchOptions&            options,
 
     if (config.rootInTB)
     {
+        config.dtzRanked = dtz_available;
+
         // Sort moves according to TB rank
         std::stable_sort(
           rootMoves.begin(), rootMoves.end(),

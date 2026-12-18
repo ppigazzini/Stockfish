@@ -2723,8 +2723,8 @@ void syzygy_extend_pv(const Host&               host,
     // Syzygy50MoveRule off, time_abort() is constant-false whenever
     // use_time_management() is false -- `go infinite`, `go movetime`, `go depth`,
     // which is how a GUI analyses -- and the tables run out only where the walk
-    // leaves them. A DTZ-optimal conversion is free to run longer than all of
-    // them.
+    // leaves them. The draw exit below ends a walk that would never end, and a
+    // DTZ-optimal conversion is still free to run longer than all of them.
     //
     // MAX_PLY, and RootMove::pv bounds nothing by itself: it is a std::vector,
     // so its reserve() is a hint and it would grow. The bound belongs to the
@@ -2763,8 +2763,19 @@ void syzygy_extend_pv(const Host&               host,
         TB::Config config =
           host.tb.rank_root_moves(host.tb.ctx, options, pos, legalMoves, TB::RankDTZ::Yes, time_abort);
 
+        if (!config.rootInTB)
+            break;
+
+        // If the best move only draws, so does the PV. Without DTZ we do not follow
+        // it, and without the 50-move rule nothing would end it, so we stop here
+        if (legalMoves[0].tbScore == VALUE_DRAW && (!config.dtzRanked || !rule50))
+        {
+            v = VALUE_DRAW;
+            break;
+        }
+
         // If DTZ is not available we might not find a mate, so we bail out
-        if (!config.rootInTB || config.cardinality > 0)
+        if (!config.dtzRanked)
             break;
 
         ply++;
@@ -2774,7 +2785,7 @@ void syzygy_extend_pv(const Host&               host,
         pos.do_move(pvMove);
     }
 
-    // Finding a draw in this function is an exceptional case, that cannot happen when rule50 is false or
+    // Finding a draw in this function is an exceptional case, that cannot happen
     // during engine game play, since we have a winning score, and play correctly
     // with TB support. However, it can be that a position is draw due to the 50 move
     // rule if it has been reached on the board with a non-optimal 50 move counter
@@ -2784,7 +2795,7 @@ void syzygy_extend_pv(const Host&               host,
     // We adjust the score to match the found PV. Note that a TB loss score can be
     // displayed if the engine did not find a drawing move yet, but eventually search
     // will figure it out (e.g. 1kq5/q2r4/5K2/8/8/8/8/7Q w - - 96 1 )
-    if (pos.is_draw(0))
+    if (rule50 ? pos.is_draw(0) : pos.is_repetition(0))
         v = VALUE_DRAW;
 
     // Inform if we couldn't get a full extension in time
