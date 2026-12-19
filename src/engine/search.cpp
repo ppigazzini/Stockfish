@@ -1104,6 +1104,11 @@ Value Search::Worker::search(
     // Limit the depth if extensions made it too large
     depth = std::min(depth, MAX_PLY - 1);
 
+    assert(-VALUE_INFINITE <= alpha && alpha < beta && beta <= VALUE_INFINITE);
+    assert(PvNode || (alpha == beta - 1));
+    assert(0 < depth && depth < MAX_PLY);
+    assert(!(PvNode && cutNode));
+
     // Check if we have an upcoming move that draws by repetition
     if (!rootNode && alpha < VALUE_DRAW && pos.upcoming_repetition(ss->ply))
     {
@@ -1111,11 +1116,6 @@ Value Search::Worker::search(
         if (alpha >= beta)
             return alpha;
     }
-
-    assert(-VALUE_INFINITE <= alpha && alpha < beta && beta <= VALUE_INFINITE);
-    assert(PvNode || (alpha == beta - 1));
-    assert(0 < depth && depth < MAX_PLY);
-    assert(!(PvNode && cutNode));
 
     PVMoves pv;
 
@@ -1901,23 +1901,24 @@ moves_loop:  // When in check, search starts here
                 if (PvNode && !rootNode)
                     ss->pv->update(move, (ss + 1)->pv);
 
-                if (value >= beta)
+                if (value < beta)
+                {
+                    // Reduce other moves if we have found at least one score improvement
+                    if (depth > 3 && depth < 12 && !is_decisive(value))
+                    {
+                        depth -= 3;
+                        quietMoveCountLimit = (3 + depth * depth) >> !improving;
+                    }
+
+                    assert(depth > 0);
+                    alpha = value;  // Update alpha here!
+                }
+                else
                 {
                     // (*Scaler) Infrequent and small updates scale well
                     ss->cutoffCnt += (extension < 2) || PvNode;
-                    assert(value >= beta);  // Fail high
-                    break;
+                    break;  // Fail high
                 }
-
-                // Reduce other moves if we have found at least one score improvement
-                if (depth > 3 && depth < 12 && !is_decisive(value))
-                {
-                    depth -= 3;
-                    quietMoveCountLimit = (3 + depth * depth) >> !improving;
-                }
-
-                assert(depth > 0);
-                alpha = value;  // Update alpha! Always alpha < beta
             }
         }
 
@@ -2025,10 +2026,8 @@ moves_loop:  // When in check, search starts here
 }
 
 
-// Quiescence search function, which is called by the main search function with
-// depth zero, or recursively with further decreasing depth. With depth <= 0, we
-// "should" be using static eval only, but tactical moves may confuse the static eval.
-// To fight this horizon effect, we implement this qsearch of tactical moves.
+// Quiescence search extends the main search with tactical moves to reduce
+// the horizon effect when static evaluation alone would be misleading.
 // See https://www.chessprogramming.org/Horizon_Effect
 // and https://www.chessprogramming.org/Quiescence_Search
 template<NodeType nodeType>
@@ -2037,7 +2036,7 @@ Value Search::Worker::qsearch(Position& pos, Stack* ss, Value alpha, Value beta)
     static_assert(nodeType != Root);
     constexpr bool PvNode = nodeType == PV;
 
-    assert(alpha >= -VALUE_INFINITE && alpha < beta && beta <= VALUE_INFINITE);
+    assert(-VALUE_INFINITE <= alpha && alpha < beta && beta <= VALUE_INFINITE);
     assert(PvNode || (alpha == beta - 1));
 
     // Check if we have an upcoming move that draws by repetition
@@ -2129,7 +2128,7 @@ Value Search::Worker::qsearch(Position& pos, Stack* ss, Value alpha, Value beta)
             bestValue = (478 * bestValue + 546 * beta) / 1024;
 
             if (!ss->ttHit)
-                ttWriter.write(posKey, VALUE_NONE, false, BOUND_LOWER, DEPTH_UNSEARCHED,
+                ttWriter.write(posKey, VALUE_NONE, false, BOUND_NONE, DEPTH_UNSEARCHED,
                                Move::none(), unadjustedStaticEval, tt.generation());
             return bestValue;
         }
@@ -2214,7 +2213,7 @@ Value Search::Worker::qsearch(Position& pos, Stack* ss, Value alpha, Value beta)
             {
                 bestMove = move;
 
-                // Update pv even in fail-high case
+                // Update PV even in fail-high case
                 if (PvNode)
                     ss->pv->update(move, (ss + 1)->pv);
 
