@@ -187,7 +187,6 @@ class SharedMemoryBackend {
    public:
     enum class Status {
         Success,
-        LargePageAllocationError,
         FileMappingError,
         MapViewError,
         MutexCreateError,
@@ -214,8 +213,6 @@ class SharedMemoryBackend {
         {
         case Status::Success :
             return std::nullopt;
-        case Status::LargePageAllocationError :
-            return "Failed to allocate large page memory";
         case Status::FileMappingError :
             return "Failed to create file mapping: " + last_error_message;
         case Status::MapViewError :
