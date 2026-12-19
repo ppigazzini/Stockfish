@@ -348,7 +348,8 @@ search, and both are states this seam already knows how to be in.
 else: no compression, no magic string, no byte count. The transformer's weight rows are `i8`, so
 there is nothing a variable-length encoding would shorten.
 
-Both affine layers read every weight one at a time through `read_little_endian<WeightType>`:
+Both affine layers read a whole weight block into a buffer with the bulk overload and then place each
+weight through `get_weight_index`:
 
 ```sh
 grep -n 'read_little_endian<WeightType>' \
@@ -356,8 +357,8 @@ grep -n 'read_little_endian<WeightType>' \
   src/engine/nnue/layers/affine_transform_sparse_input.h
 ```
 
-so what looks like a four-line helper is the inner loop of a net load. Two properties of it are
-deliberate and neither is obvious.
+One `stream.read` serves the block on a little-endian host. A big-endian one, and every scalar field
+of the header, goes through the single-value overload, and two properties of that one are deliberate.
 
 **The bytes land in a `u8[]` and the result is `memcpy`'d out.** `IsLittleEndian` is a runtime bool
 rather than a constant, so reading straight into the result on one arm compiled *two* `stream.read`
