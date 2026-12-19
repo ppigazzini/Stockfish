@@ -1,7 +1,7 @@
 # The board
 
 `src/engine/types.h`, `src/engine/bitboard.h`, `src/engine/bitboard.cpp`, `src/engine/attacks.h`,
-`src/engine/attacks.cpp`, `src/engine/zobrist.h`, `src/engine/position.h`,
+`src/engine/attacks.cpp`, `src/engine/geometry.h`, `src/engine/zobrist.h`, `src/engine/position.h`,
 `src/engine/position.cpp`, `src/engine/movegen.h`, `src/engine/movegen.cpp`.
 
 Everything the search stands on: the value domain, square sets, attack generation, the
@@ -169,6 +169,16 @@ Five call sites in `position.cpp` want both sets and get them from one call --
 ```sh
 grep -n 'both_attacks_bb' src/engine/position.cpp
 ```
+
+At `x86-64-avx512icl` `update_piece_threats` is a second body, which reads no attack table.
+`geometry.h` permutes the board into **rays from the focus square**, eight bytes to a direction with
+the knight's square first, so the closest piece on every ray is one subtraction and an xor. The
+threats that appear, disappear or are uncovered come out as masks over those 64 bytes, already
+filtered by `OutgoingInclusions` and `IncomingInclusions` to the pairs the net has a feature for.
+`move_piece` and `swap_piece` call `update_piece_threats_on_move` and
+`update_piece_threats_on_mutate` there, which do both halves of the change from one load of the
+board. The two bodies must list the same threats, in any order, and the bench signature across the
+tiers is what holds that.
 
 `Attacks::attacks_bb(pt, s, occupied)` makes the same call and keeps one half. The half it drops
 is dead code only where the call is inlined -- an out-of-line copy computes both -- which is why

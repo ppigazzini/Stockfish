@@ -57,6 +57,7 @@ where it is described.
 | `engine/prng.h` | `PRNG`: the xorshift `Skill::pick_best` draws from, seeded from the clock. The Zobrist keys use a `constexpr` copy of the same generator in `zobrist.h` | here |
 | `engine/zobrist.h` | the `constexpr` Zobrist keys -- `Zobrist::psq`, `enpassant`, `castling` and `material` -- read by `position.cpp` and by the tablebase prober's hash-table fit check | here |
 | `engine/bitboard.h/.cpp`, `engine/attacks.h/.cpp` | square sets and the slider/leaper attack tables | [01](engine-board.md) |
+| `engine/geometry.h` | the board as rays from one square, for the AVX-512ICL threat updates | [01](engine-board.md) |
 | `engine/position.h/.cpp` | the board, `StateInfo`, `do_move`/`undo_move`, Zobrist keys, `see_ge` | [01](engine-board.md) |
 | `engine/movegen.h/.cpp`, `engine/movepick.h/.cpp` | move generation and the staged picker | [01](engine-board.md), [02](engine-search.md) |
 | `engine/search.h/.cpp` | `Search::Worker`, iterative deepening, alpha-beta, quiescence | [02](engine-search.md) |

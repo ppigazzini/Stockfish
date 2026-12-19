@@ -104,7 +104,7 @@ HARNESS_OBJS = $(notdir $(HARNESS_SRCS:.cpp=.o))
 # COMPCXX wrapper as the build the caller just ran.
 harness-objs: $(HARNESS_OBJS)
 
-HEADERS = platform/text.h engine/arena.h engine/clock.h engine/search_go.h engine/output_sink.h engine/parallel.h engine/worker_set.h engine/tb_source.h engine/attacks.h shell/benchmark.h shell/console.h engine/bitboard.h engine/evaluate.h platform/misc.h engine/movegen.h engine/movepick.h engine/history.h \
+HEADERS = platform/text.h engine/arena.h engine/clock.h engine/search_go.h engine/output_sink.h engine/parallel.h engine/worker_set.h engine/tb_source.h engine/attacks.h shell/benchmark.h shell/console.h engine/bitboard.h engine/evaluate.h engine/geometry.h platform/misc.h engine/movegen.h engine/movepick.h engine/history.h \
 		engine/nnue/nnue_misc.h engine/nnue/features/k32h3.h engine/nnue/features/full_threats.h \
 		engine/nnue/features/pp_3wide.h engine/nnue/layers/affine_transform.h engine/nnue/layers/affine_transform_sparse_input.h \
 		engine/nnue/layers/clipped_relu.h engine/nnue/layers/sqr_clipped_relu.h engine/nnue/nnue_accumulator.h \

@@ -203,6 +203,10 @@ class Position {
     void compute_threats() const;
 
     // Other helpers
+#ifdef USE_AVX512ICL
+    template<bool ComputeRay, bool PutPiece>
+    void update_piece_threats(Piece pc, Square s, DirtyThreats* const dts) const;
+#else
     // PutPiece is a template parameter and not an argument, and the tell that it
     // had to be is mechanical: every one of the six call sites below passes a
     // literal, and the function is still a real symbol in the profile at 81.7 M
@@ -221,6 +225,7 @@ class Position {
                               Bitboard            noRaysContaining = -1ULL,
                               Bitboard            bAttacksIn       = 0,
                               Bitboard            rAttacksIn       = 0) const;
+#endif
     void move_piece(Square from, Square to, DirtyThreats* const dts = nullptr);
     template<bool Do>
     void do_castling(Color               us,
@@ -436,12 +441,31 @@ inline void Position::remove_piece(Square s, DirtyThreats* const dts) {
     pieceCount[make_piece(color_of(pc), ALL_PIECES)]--;
 }
 
+#ifdef USE_AVX512ICL
+void update_piece_threats_on_move(
+  std::array<Piece, SQUARE_NB>& board, Piece pc, Square from, Square to, DirtyThreats* const dts);
+void update_piece_threats_on_mutate(
+  std::array<Piece, SQUARE_NB>& board, Piece oldPc, Piece pc, Square s, DirtyThreats* const dts);
+#endif
+
 inline void Position::move_piece(Square from, Square to, DirtyThreats* const dts) {
     Piece    pc     = board[from];
     Bitboard fromTo = from | to;
 
+#ifdef USE_AVX512ICL
+    if (dts)
+    {
+        byTypeBB[ALL_PIECES] ^= fromTo;
+        byTypeBB[type_of(pc)] ^= fromTo;
+        byColorBB[color_of(pc)] ^= fromTo;
+
+        update_piece_threats_on_move(board, pc, from, to, dts);
+        return;
+    }
+#else
     if (dts)
         update_piece_threats<true, false>(pc, from, dts, fromTo);
+#endif
 
     byTypeBB[ALL_PIECES] ^= fromTo;
     byTypeBB[type_of(pc)] ^= fromTo;
@@ -449,8 +473,10 @@ inline void Position::move_piece(Square from, Square to, DirtyThreats* const dts
     board[from] = NO_PIECE;
     board[to]   = pc;
 
+#ifndef USE_AVX512ICL
     if (dts)
         update_piece_threats<true, true>(pc, to, dts, fromTo);
+#endif
 }
 
 // Both halves of a capture scan the same board. Every set either scan reads is
@@ -462,8 +488,28 @@ inline void Position::move_piece(Square from, Square to, DirtyThreats* const dts
 inline void Position::swap_piece(Square s, Piece pc, DirtyThreats* const dts) {
     Piece old = board[s];
 
+#ifdef USE_AVX512ICL
+    if (dts)
+    {
+        byTypeBB[type_of(old)] ^= s;
+        byColorBB[color_of(old)] ^= s;
+        byTypeBB[type_of(pc)] ^= s;
+        byColorBB[color_of(pc)] ^= s;
+
+        pieceCount[old]--;
+        pieceCount[make_piece(color_of(old), ALL_PIECES)]--;
+        pieceCount[pc]++;
+        pieceCount[make_piece(color_of(pc), ALL_PIECES)]++;
+
+        update_piece_threats_on_mutate(board, old, pc, s, dts);
+        return;
+    }
+#endif
+
     remove_piece(s);
     put_piece(pc, s);
+
+#ifndef USE_AVX512ICL
 
     if (dts)
     {
@@ -472,6 +518,7 @@ inline void Position::swap_piece(Square s, Piece pc, DirtyThreats* const dts) {
         update_piece_threats<false, false, true>(old, s, dts, -1ULL, bAttacks, rAttacks);
         update_piece_threats<false, true, true>(pc, s, dts, -1ULL, bAttacks, rAttacks);
     }
+#endif
 }
 
 inline void Position::do_move(Move m) {
