@@ -13,7 +13,7 @@
 # WHY IT EXISTS. 8,446 lines of hand-written bash decide every claim this branch
 # makes, and until this landed no tool had read them. The pre-commit config
 # lints, formats and type-checks the Python; the language the gates are actually
-# written in had nothing. `lanecheck.sh:78` already names the failure mode for a
+# written in had nothing. `lanecheck.sh` already names the failure mode for a
 # different case -- "the hole gets laundered into a pass" -- and an unread gate
 # script is that one level down.
 #

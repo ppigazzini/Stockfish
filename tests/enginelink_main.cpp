@@ -171,8 +171,8 @@ int check_worker_set_default() {
 // that registers anything.
 //
 // It exists because the built-in one runs the job inline on the caller, and an
-// inline non-main worker never returns: the depth cap tests `mainThread`
-// (search.cpp:430) and a non-main worker has none, so it searches to MAX_PLY
+// inline non-main worker never returns: the depth cap in iterative_deepening
+// tests `mainThread` and a non-main worker has none, so it searches to MAX_PLY
 // waiting for a stop flag the caller cannot reach the line to raise. That is
 // not a defect in the default -- running the work inline is a correct
 // parallel-for -- it is the reason a two-worker search needs a host, and the

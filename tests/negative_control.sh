@@ -1637,9 +1637,10 @@ if selected b21-castling; then
     echo "negative-control: b21 [castling] -- the rights algebra closes, and stops there"
     ok=1
     # The absolute complement is deliberately not here. Every use is relative --
-    # position.cpp:471 and :965 are both `rights \ cr` -- and an absolute ~ has to
-    # mask back into four bits afterwards, which measured +0.014% of bench
-    # instructions under gcc for a mask that both call sites make dead.
+    # Position::set_castling_right and Position::do_move are both `rights \ cr` --
+    # and an absolute ~ has to mask back into four bits afterwards, which measured
+    # +0.014% of bench instructions under gcc for a mask that both call sites make
+    # dead.
     printf '#include "types.h"\nusing namespace Stockfish;\nCastlingRights f(CastlingRights a) { return ~a; }\n' \
         > /tmp/nc_b21_castling.cpp
     if ( cd src && g++ -std=c++17 -I. -Iengine -fsyntax-only /tmp/nc_b21_castling.cpp ) >/dev/null 2>&1; then

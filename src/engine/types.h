@@ -433,9 +433,9 @@ constexpr CastlingRights operator&(Color c, CastlingRights cr) {
 //
 // THE COMPLEMENT IS RELATIVE, and that is a claim about this engine rather than
 // about Boolean algebras. Nothing here wants ~cr on its own -- both sites are
-// `rights \ cr`, at position.cpp:471 and :965 -- and an absolute complement has
-// to mask back into the four-bit algebra afterwards, because ~NO_CASTLING is
-// ANY_CASTLING and not 255. That mask is dead at both sites, since the `&` that
+// `rights \ cr`, in Position::set_castling_right and Position::do_move -- and an
+// absolute complement has to mask back into the four-bit algebra afterwards,
+// because ~NO_CASTLING is ANY_CASTLING and not 255. That mask is dead at both sites, since the `&` that
 // follows removes it, and it measured: giving this type the complement it does
 // not use cost 0.014% of bench instructions under gcc against the difference
 // below. Give it the algebra the quantity actually has and no more.
