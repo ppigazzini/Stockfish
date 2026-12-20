@@ -60,7 +60,8 @@ sharing pattern and needs no engine change, and an engine that read the topology
 naming a host type on the path a worker takes.
 
 `HistoryBankIndex` is `enum class HistoryBankIndex : usize` (`src/engine/history.h`) for that
-reason and not for tidiness. Both values that reach it are a `NumaIndex`, which is also `usize`:
+reason and not for tidiness. Both values the pool hands it are a `NumaIndex`, which is also
+`usize`, and `Search::go` names its one bank with a literal:
 
 ```sh
 grep -rn 'HistoryBankIndex(' src/platform/thread.cpp src/engine/search_go.cpp
@@ -139,23 +140,28 @@ running jobs that are not searches.
 loop written over all of `threads` deadlocks on the main thread's own job.
 
 `ThreadPool::start_thinking` resolves the root moves once, ranks them against the tablebases,
-copies the root position into every worker, waits for all of those jobs, and only then wakes
-the main thread. Every worker gets its own copy of the position and its own `StateInfo` chain,
-because `do_move` mutates both.
+waits until every thread is parked in `idle_loop`, installs every worker's root **from the
+calling thread**, and only then wakes the main thread. Every worker gets its own copy of the
+position and its own `StateInfo` chain, because `do_move` mutates both.
 
-**The setup job is handed over as one pointer, and that is a heap allocation avoided.** The
-five things a worker needs to be given a root position travel as a `Search::RootSetup`
-(`src/engine/search.h`) -- a bundle of pointers, which it must stay. `run_custom_job` takes a
-`std::function<void()>`, and libstdc++ holds a callable inline only while it fits a **16-byte
-buffer**; a closure over the five referents is 48 bytes, so each worker's setup job would be an
-`operator new` and a matching free. One pair per thread per `go`, on the move-latency path,
-before any thread starts searching. Capturing one pointer to the bundle plus the thread pointer
-is 16 bytes and fits. The bundle lives on `start_thinking`'s frame and every job reading it has
-finished by the wait that follows, which is the same lifetime the references had.
+**No setup job is dispatched, and the wait is what makes that safe.** `Worker::set_root` writes
+only storage the worker already owns, so running it on the worker's own thread bought nothing and
+cost a park and a wake per worker per `go`, serialised on the move-latency path before the first
+node. The per-thread `wait_for_search_finished` loop proves no worker is reading what `set_root`
+writes. The `start_searching` at the end publishes the writes: `run_custom_job` stores under the
+main thread's mutex, `idle_loop` loads under the same one, and the main worker wakes the rest
+through their own. Hand the install back to a job and the wait becomes redundant again; drop the
+wait and the install races a worker still finishing its last job.
 
-`Worker::set_root` is the public operation that consumes it. It is public rather than reached
-through friendship because a friend declaration emits no symbol, so `depcheck`, `linkcheck` and
-`enginelink` are all structurally blind to one.
+```sh
+awk '/^void ThreadPool::start_thinking/,/^}/' src/platform/thread.cpp
+```
+
+The four referents travel as one `Search::RootSetup` (`src/engine/search.h`), a bundle of
+pointers into `start_thinking`'s frame, which outlives every `set_root` call reading it.
+`Worker::set_root` is public rather than reached through friendship because a friend
+declaration emits no symbol, so `depcheck`, `linkcheck` and `enginelink` are all structurally
+blind to one.
 
 `stop` is the one flag everything watches. Time management, a `stop` command, and a thread
 finding a mate all set it.
@@ -165,7 +171,7 @@ finding a mate all set it.
 no host type on the path that matters. Workers read it two ways, and both are deliberate:
 
 - **Per node**, relaxed, twice inside `search()` and nowhere in `qsearch()`: Step 2 aborts
-  before doing any work, and Step 20 discards the value a recursive call returned, because a
+  before doing any work, and Step 22 discards the value a recursive call returned, because a
   search that stopped mid-move returns a number that must not reach the best move, the PV or
   the transposition table.
 
@@ -203,8 +209,9 @@ out a ponder or an infinite search, raises `stop`, and only then waits. A fork-j
 could not express that, because the helpers must be running while the main worker searches.
 
 `ParallelFor` (`src/engine/parallel.h`) is the narrower one, and its `run_on`/`wait_on` pair
-has the same two-call shape. Its callers are `TranspositionTable::resize` and `::clear`, which
-is why it exposes the NUMA map and not just a thread count.
+has the same two-call shape. `TranspositionTable::resize` and `::clear` call it, which is why it
+exposes the NUMA map and not just a thread count, and so does `Search::go`, which starts and joins
+its helpers through it.
 
 **The registered worker set is process-wide.** `current` in `worker_set.cpp` is a single
 global, so a second `set_worker_set` replaces the first engine's set and the first engine then
