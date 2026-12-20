@@ -98,7 +98,7 @@ struct GoResult {
 
 // `tbConfig` is what the POOL's root ranking would have produced. Defaulting it
 // to a zero cardinality is what every caller wanting today's behaviour gets: the
-// guard at the top of Step 6 short-circuits and the tablebase seam is never
+// guard at the top of Step 7 short-circuits and the tablebase seam is never
 // reached, which is exactly what a headless run without tables should do.
 //
 // PASS A NON-ZERO CARDINALITY AND THE SEAM IS REACHED PER NODE. That is the only

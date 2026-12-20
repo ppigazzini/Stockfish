@@ -87,7 +87,7 @@ enum ProbeState {
 // seams. "No tablebases are loaded" is exactly true with no prober attached, and
 // a search that does not probe is the correct search, not a degraded one.
 //
-// THE COST TO WATCH IS CADENCE, NOT COUNT. probe_wdl sits in Step 6 of search(),
+// THE COST TO WATCH IS CADENCE, NOT COUNT. probe_wdl sits in Step 7 of search(),
 // reached per node whenever tables are loaded, which puts this seam on the hot
 // path. The default bench cannot see it: with SyzygyPath empty the
 // tbConfig.cardinality guard short-circuits before the call, so a bench

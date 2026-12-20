@@ -228,7 +228,7 @@ grep -n 'options.add' src/shell/engine.cpp
 | `UCI_Elo` | spin | -- | bounded by `Search::Skill::LowestElo`/`HighestElo` |
 | `UCI_ShowWDL` | check | -- | read per `info` line |
 | `SyzygyPath` | string | `Tablebases::init` | rescans and remaps ([tablebases.md](tablebases.md)) |
-| `SyzygyProbeDepth` | spin | -- | Step 6's `probeDepth` |
+| `SyzygyProbeDepth` | spin | -- | Step 7's `probeDepth` |
 | `Syzygy50MoveRule` | check | -- | `Rule50` and `tbConfig.useRule50` |
 | `SyzygyProbeLimit` | spin | -- | a **ceiling**, clamped down to what is on disk |
 | `EvalFile` | string | `load_network` | reloads and re-replicates the net |

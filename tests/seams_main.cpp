@@ -257,7 +257,7 @@ int check_search_reads_the_clock(const Eval::NNUE::Network& net, const char* fen
 // ------------------------------------------------------- the tablebase prober
 //
 // The seam whose cadence the whole handle question turns on: probe_wdl sits in
-// Step 6 and is reached PER NODE once tables are loaded. Nothing in-process
+// Step 7 and is reached PER NODE once tables are loaded. Nothing in-process
 // could reach it until Search::go learned to take a Tablebases::Config, because
 // the root ranking that sets a cardinality on the hosted path has no equivalent
 // here.
@@ -291,7 +291,7 @@ Tablebases::Config rank_root_moves(void*,
 }  // namespace recording_tb
 
 // A three-man endgame with no castling rights and a zeroed fifty-move counter,
-// because Step 6's guard tests all three. A cardinality above the piece count
+// because Step 7's guard tests all three. A cardinality above the piece count
 // also clears the `depth >= probeDepth` half of the guard, so the probe is
 // reached on the fifty-move-zero nodes rather than only on deep ones.
 int check_tb_source_substituted(const Eval::NNUE::Network& net) {

@@ -42,7 +42,7 @@ Audience: all contributors.
 | **WDL, DTZ** | the two Syzygy results -- win/draw/loss, and distance to a zeroing move. `src/platform/syzygy/tbprobe.cpp` |
 | **cursed win, blessed loss** | a win the fifty-move rule takes away, and a loss it rescues. `WDLCursedWin` and `WDLBlessedLoss` are members of `WDLScore` in `src/engine/tb_source.h`, and exist because the tables are generated under two rules at once |
 | **the root probe flags** | `Rule50` and `RankDTZ` in `src/engine/tb_source.h`, scoped enums over `bool`. They are `root_probe`'s two adjacent flags: transposing them compiles, and both inversions are silent -- `Rule50` changes the verdict a table gives, `RankDTZ` changes whether DTZ ranking happens at all |
-| **cardinality** | the largest piece count the loaded tablebases cover: `Tablebases::Config::cardinality` in `src/engine/tb_source.h`. Zero with no `SyzygyPath`, and the guard on it short-circuits before the probe, which is what makes Step 6 of `search()` one predictable branch for a user with no tables |
+| **cardinality** | the largest piece count the loaded tablebases cover: `Tablebases::Config::cardinality` in `src/engine/tb_source.h`. Zero with no `SyzygyPath`, and the guard on it short-circuits before the probe, which is what makes Step 7 of `search()` one predictable branch for a user with no tables |
 
 ## 2. This repository's vocabulary
 

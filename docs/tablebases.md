@@ -18,7 +18,7 @@ Audience: tablebase probing.
 | ranking the root move list | `platform/thread.cpp` | `ThreadPool::start_thinking` |
 | ranking, and the cardinality clamp | `platform/syzygy/tbprobe.cpp` | `Tablebases::rank_root_moves` |
 | the DTZ and WDL root passes | `platform/syzygy/tbprobe.cpp` | `root_probe`, `root_probe_wdl` |
-| the in-search probe | `engine/search.cpp` | Step 6 of `Worker::search` |
+| the in-search probe | `engine/search.cpp` | Step 7 of `Worker::search` |
 | extending a PV to mate | `engine/search.cpp` | `syzygy_extend_pv` |
 | finding and opening a file | `platform/syzygy/tbprobe.cpp` | `TBFile`, `TBFile::map`, `TBTables` |
 | parsing a table header | `platform/syzygy/tbprobe.cpp` | `set` (the template), `set_groups`, `set_sizes`, `set_dtz_map` |
@@ -57,11 +57,11 @@ its score range explicitly: with tablebases at the root the list is ordered by r
 
 **The root result usually turns the in-search probe off.** When `config.rootInTB` holds and either
 DTZ was available or the root is not winning, `rank_root_moves` sets `config.cardinality = 0` -- so
-Step 6 below short-circuits for the whole search. Probing during the search is what happens when the
+Step 7 below short-circuits for the whole search. Probing during the search is what happens when the
 DTZ tables are missing and the side to move is winning, which is the only case where the search
 still has to find the conversion itself.
 
-**Inside the search**, Step 6:
+**Inside the search**, Step 7:
 
 ```cpp
 if (!rootNode && !excludedMove && tbConfig.cardinality)
@@ -90,7 +90,7 @@ search can tell a proven result from an estimate. `VALUE_TB` and the
 falls in the draw arm and scores `VALUE_DRAW + 2`; clear, it clears the threshold and scores as a
 proven win.
 
-**`probe_wdl` must write `*result` on every path.** The Step 6 caller branches on it to decide
+**`probe_wdl` must write `*result` on every path.** The Step 7 caller branches on it to decide
 whether the returned `WDLScore` is a verdict at all, so a prober that returns without writing turns
 an unrelated value into a cutoff and stores a fabricated score in the transposition table. The
 caller seeds `err = FAIL` before the call for exactly that reason; the bundled prober writes `OK`
@@ -317,8 +317,8 @@ past the budget extends nothing.
 ## Configuration
 
 `SyzygyPath` sets the search path, `SyzygyProbeLimit` caps the piece count,
-`SyzygyProbeDepth` sets the `probeDepth` the Step 6 guard compares against, and
-`Syzygy50MoveRule` reaches Step 6 as `tbConfig.useRule50` and `root_probe` as `Rule50`. All four are
+`SyzygyProbeDepth` sets the `probeDepth` the Step 7 guard compares against, and
+`Syzygy50MoveRule` reaches Step 7 as `tbConfig.useRule50` and `root_probe` as `Rule50`. All four are
 registered in `Engine::Engine` ([shell.md](shell.md)).
 
 `Tablebases::init` runs on the `SyzygyPath` option's `OnChange` callback and again from
