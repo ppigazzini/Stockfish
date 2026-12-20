@@ -34,6 +34,7 @@
 #include "../engine/host.h"
 #include "../engine/nnue/network.h"
 #include "../engine/nnue/nnue_misc.h"
+#include "../platform/memory.h"
 #include "../platform/numa_shared.h"
 #include "../engine/position.h"
 #include "../engine/search.h"
@@ -111,9 +112,9 @@ class Engine {
 
     // network related
 
-    void                                 verify_network() const;
-    std::unique_ptr<Eval::NNUE::Network> get_default_network();
-    void                                 load_network(const std::filesystem::path& file);
+    void                              verify_network() const;
+    LargePagePtr<Eval::NNUE::Network> get_default_network();
+    void                              load_network(const std::filesystem::path& file);
     void save_network(const std::optional<std::filesystem::path>& file);
 
     // utility functions

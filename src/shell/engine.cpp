@@ -19,18 +19,15 @@
 #include "engine.h"
 
 #include "../engine/arena.h"
-#include "../engine/fatal.h"
 #include "../engine/output_sink.h"
 #include "../engine/parallel.h"
 #include "../engine/worker_set.h"
 
 #include <algorithm>
 #include <cassert>
-#include <cstdio>
 #include <filesystem>
 #include <iosfwd>
 #include <memory>
-#include <new>
 #include <ostream>
 #include <iomanip>
 #include <sstream>
@@ -465,24 +462,9 @@ void Engine::verify_network() const {
     }
 }
 
-std::unique_ptr<Eval::NNUE::Network> Engine::get_default_network() {
+LargePagePtr<Eval::NNUE::Network> Engine::get_default_network() {
 
-    // Nothrow, and checked. `make_unique` uses throwing `new`, which under
-    // -fno-exceptions cannot return, so a network that does not fit would end
-    // the process with no word about which allocation failed. Report through
-    // engine_abort, as arena.cpp and the transposition table do, and format the
-    // report without allocating for the same reason they do: a std::string that
-    // cannot get its buffer loses the message to a second failure inside the
-    // first.
-    auto network_ = std::unique_ptr<NN::Network>(new (std::nothrow) NN::Network());
-
-    if (!network_)
-    {
-        char buf[128];
-        std::snprintf(buf, sizeof(buf), "Failed to allocate %llu bytes for the network.",
-                      static_cast<unsigned long long>(sizeof(NN::Network)));
-        engine_abort(buf);
-    }
+    auto network_ = make_unique_large_page<NN::Network>();
 
     network_->load(binaryDirectory, std::filesystem::path{}, networkFile);
 
