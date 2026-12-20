@@ -28,9 +28,9 @@ namespace {
 
 // stderr and exit, which is what every site did before it reached this seam.
 // NOT the output-sink seam: a host that has replaced the sink has replaced where
-// the engine SAYS things, and two of the callers here are allocation failures
-// where the sink's implementation may itself be unable to run. Keep the two
-// decisions apart -- Network::verify is the site that shows they are.
+// the engine SAYS things, and the callers reporting a failed allocation are
+// exactly where the sink's implementation may itself be unable to run. Keep the
+// two decisions apart -- Network::verify is the site that shows they are.
 //
 // Print nothing for an empty reason. A caller that has already emitted its
 // diagnostic through a callback it was handed has nothing left to add, and a

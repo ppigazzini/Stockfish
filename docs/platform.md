@@ -74,7 +74,8 @@ struct carries three function pointers and one number:
 `hugePageBytes` has a **default member initialiser** because every registration site uses
 braced aggregate initialisation, so a host that forgets the field would otherwise register
 zero -- and zero is not a small huge page, it is a comparison that is true for every size, so
-the hint would be set on every allocation and the run would still produce a number.
+the hint would be set on every allocation and the run would still produce a number. `set_arena`
+asserts the field non-zero, which refuses a zero in a debug build and in no other.
 
 Every allocation goes through the free functions `arena_alloc`, `arena_alloc_hinted` and
 `arena_free`, never through `arena()` directly, because those three maintain

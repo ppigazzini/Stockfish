@@ -460,14 +460,13 @@ void Engine::verify_network() const {
 
 std::unique_ptr<Eval::NNUE::Network> Engine::get_default_network() {
 
-    // Nothrow, and checked: the two other large allocations in this tree --
-    // arena.cpp's and the transposition table's -- report through engine_abort
-    // and this one did not. `make_unique` uses throwing `new`, which under
-    // -fno-exceptions cannot return, so a network that does not fit ended the
-    // process with no word about which allocation failed. The report is
-    // formatted without allocating, as the other two sites are and for the same
-    // reason: a std::string that cannot get its buffer loses the message to a
-    // second failure inside the first.
+    // Nothrow, and checked. `make_unique` uses throwing `new`, which under
+    // -fno-exceptions cannot return, so a network that does not fit would end
+    // the process with no word about which allocation failed. Report through
+    // engine_abort, as arena.cpp and the transposition table do, and format the
+    // report without allocating for the same reason they do: a std::string that
+    // cannot get its buffer loses the message to a second failure inside the
+    // first.
     auto network_ = std::unique_ptr<NN::Network>(new (std::nothrow) NN::Network());
 
     if (!network_)

@@ -269,7 +269,8 @@ again, because the context is process-static and a worker that carried its root 
 answers the repeat with a move that is not legal there. Every seam default is therefore
 exercised rather than merely reachable -- the arena allocates, the parallel-for clears the
 transposition table inline, time management reads the clock, the tablebase source answers "none
-loaded".
+loaded". Only its last check registers anything: a parallel-for on real threads, for a
+two-worker search the inline default cannot run.
 
 ## What this branch is measured against
 
@@ -305,7 +306,7 @@ once. `src/shell/engine.cpp` is the composition root.
 | Seam | Hands over | Default, unregistered | Registered by |
 |---|---|---|---|
 | `engine/arena.h` | `alloc`, `alloc_hinted`, `free`, and `hugePageBytes` as a value | plain aligned allocation, `DefaultHugePageBytes` | `Engine::ArenaInstallerTag`, whose position is the guarantee |
-| `engine/output_sink.h` | `line`, `debug_dump` | prints to stdout unsynchronised | `Engine::ArenaInstallerTag` |
+| `engine/output_sink.h` | `line`, `debug_dump` | `line` prints to stdout unsynchronised; `debug_dump` does nothing | `Engine::ArenaInstallerTag` |
 | `engine/tb_source.h` | `ctx`, `max_cardinality`, `probe_wdl`, `rank_root_moves` | no tablebases loaded | `Engine::ArenaInstallerTag` |
 | `engine/clock.h` | `now_us` | reads `std::chrono::steady_clock` in microseconds | nothing in `src/`; the default is the clock |
 | `engine/parallel.h` | `num_threads`, `numa_nodes`, `thread_numa_map`, `run_on`, `wait_on` | runs the work inline | `Engine::resize_threads` |
@@ -316,8 +317,9 @@ once. `src/shell/engine.cpp` is the composition root.
 default member initialiser because every registration site fills an `Arena` by braced aggregate
 initialisation, so a field a host forgets would be zero -- and zero is not a small huge page, it
 is a comparison `ttBytes >= numa_nodes() * hugePageBytes * 8` that is true for every size. The
-hint would then be set on every allocation and the run would still produce a number. Never
-register a zero.
+hint would then be set on every allocation and the run would still produce a number. `set_arena`
+asserts the field non-zero, so a debug build refuses a zero at registration and the build that
+ships takes it. Never register a zero.
 
 `ctx` on `TbSource` and `WorkerSet` is the host's own object, passed back to every call in the
 struct: these two seams have state behind them, the other five do not.
@@ -340,10 +342,10 @@ Two properties of it that the compiler cannot carry:
   `Network::verify` is that site, and it is the one that shows saying and terminating are separable
   -- it says the right thing through the right channel and still takes the process down.
 
-Three of its callers are reporting that an allocation failed, so they format their message with
-`snprintf` into a stack buffer rather than a `std::string`: with `-fno-exceptions` a string that
-cannot get its buffer aborts, and the report the operator needs is lost to a second failure inside
-the first. Count them rather than trusting the number here:
+The callers reporting a failed or refused allocation format their message with `snprintf` into a
+stack buffer rather than a `std::string`: with `-fno-exceptions` a string that cannot get its
+buffer aborts, and the report the operator needs is lost to a second failure inside the first.
+List them, and read which ones take a `buf`:
 
 ```sh
 git grep -n 'engine_abort(' -- src | grep -v 'engine/fatal'
