@@ -19,8 +19,8 @@
 # stems a capture from it can reach -- the closure a probe needs, without which
 # every probe fails and the caller gets a corpus that loads and proves nothing.
 # KNNvKP is the table with the longest DTZ conversions, which is what
-# tests/tbpv.sh needs and what no smaller corpus supplies: 4-man material tops
-# out around fifty plies of extension against a 247-slot PV.
+# tests/tbpv.py needs and what no smaller corpus supplies: 4-man material tops
+# out around fifty plies of extension against the MAX_PLY bound.
 #
 # It goes under resources/ rather than tests/. At 23 MB it is two orders above
 # the 3-4-man corpus, and resources/ is the scratch tree .gitignore covers

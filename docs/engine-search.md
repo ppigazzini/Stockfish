@@ -27,7 +27,7 @@ Audience: search.
 | where a history table lives and how wide | `history.h` | the `using` block, `StatsEntry<T, D, Shared>` |
 | which tables are shared between threads | `history.h` | `SharedHistories` |
 | what a worker is built from | `search.h` | `Search::SharedState`, `Worker::Worker` |
-| how a principal variation is carried | `search.h` | `PVMoves`, `PVMoves::Capacity` |
+| how a principal variation is carried | `search.h` | `PVMoves`, `PVMoves::Capacity`; at the root, `RootPVMoves` |
 | what a reported `cp` means | `score.cpp` | `Score`, `to_cp`, `win_rate_model` |
 | search one position with no host at all | `search_go.h` | `Search::go` |
 
