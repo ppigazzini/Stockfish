@@ -144,13 +144,14 @@ int Network::layer_stack(const Position& pos) const {
     // Pawn layout: 0 if pawns stand on both board halves, 1 if on one half only, 2 if there are no pawns
     constexpr Bitboard QueenSide = FileABB | FileBBB | FileCBB | FileDBB;
     const Bitboard     pawns     = pos.pieces(PAWN);
-    const int          layout    = !pawns ? 2 : (pawns & QueenSide) && (pawns & ~QueenSide) ? 0 : 1;
+    const int          layout    = !(pawns & QueenSide) + !(pawns & ~QueenSide);
 
-    // Officers are the pieces other than pawns and kings
-    const auto officers = [&](Color c) {
-        return popcount(pos.pieces(c) & ~pos.pieces(PAWN, KING));
+    // Drop one officer per side. Any remaining bit means that side has at least two.
+    const auto extraOfficers = [&](Color c) {
+        const Bitboard officers = pos.pieces(c) & ~pos.pieces(PAWN, KING);
+        return officers & (officers - 1);
     };
-    const bool many = std::max(officers(WHITE), officers(BLACK)) >= 2;
+    const bool many = extraOfficers(WHITE) | extraOfficers(BLACK);
 
     return layerStackIndex[(bandQueens * 3 + layout) * 2 + many];
 }

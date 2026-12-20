@@ -19,6 +19,7 @@
 #include "movepick.h"
 
 #include <algorithm>  // IWYU pragma: keep
+#include <array>
 #include <cassert>
 #include <cstring>  // IWYU pragma: keep
 // Kept: std::numeric_limits, used by MoveSorter below -- the branch compiled
@@ -93,6 +94,15 @@ enum Stages {
     QCAPTURE_INIT,
     QCAPTURE
 };
+
+// Fold the move-ordering weights into the lookup tables at compile time.
+template<int Scale>
+constexpr auto ScaledPieceValue = [] {
+    std::array<int, PIECE_NB> values{};
+    for (int i = 0; i < PIECE_NB; ++i)
+        values[i] = Scale * PieceValue[i];
+    return values;
+}();
 
 #ifdef USE_AVX512
 // Sorts up to 16 moves.
@@ -359,6 +369,14 @@ struct MoveSorter {
 // evasion list. The ladder below starts at the same slot the general form's
 // `sortedEnd` would name, so the order out is the same order.
 void sort_all(ExtMove* begin, ExtMove* end) {
+    // With two moves only the second can displace the first. Keep ties stable.
+    if (end - begin == 2)
+    {
+        if (begin[0] < begin[1])
+            std::swap(begin[0], begin[1]);
+        return;
+    }
+
 #ifdef USE_AVX512
     if (end - begin <= 1)
         return;
@@ -782,7 +800,7 @@ ExtMove* MovePicker::score([[maybe_unused]] const Move* const src, const isize n
 
         if constexpr (Type == CAPTURES)
             m.value =
-              capture_entry(*captureHistory, pos, m, threats) + 7 * PieceValue[capturedPiece];
+              capture_entry(*captureHistory, pos, m, threats) + ScaledPieceValue<7>[capturedPiece];
 
         else if constexpr (Type == QUIETS)
         {
