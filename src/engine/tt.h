@@ -91,6 +91,9 @@ class TranspositionTable {
     // Set TT size in MiB
     void resize(usize mbSize);
 
+    // Returns TT size in MiB
+    usize size() const;
+
     // Re-initialize memory, multithreaded
     void clear();
 

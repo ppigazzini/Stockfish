@@ -33,7 +33,6 @@
 #include "../engine/movegen.h"
 #include "../engine/search.h"
 #include "syzygy/tbprobe.h"
-#include "../engine/timeman.h"
 #include "../engine/types.h"
 
 #include "../engine/searchoptions.h"
@@ -240,6 +239,8 @@ void ThreadPool::set(const NumaConfig&                           numaConfig,
         auto threadsPerNode = counts;
         counts.clear();
 
+        assert(threads.size() == 0);
+
         while (threads.size() < requested)
         {
             const usize     threadId      = threads.size();
@@ -272,7 +273,7 @@ void ThreadPool::set(const NumaConfig&                           numaConfig,
         // writes the same values over the same 17 MiB -- the histories are
         // filled from constants and the slice a worker owns is cut from
         // numaThreadIdx and numaTotal, both fixed at construction.
-        reset_managers();
+        main_manager()->clear();
 
         main_thread()->wait_for_search_finished();
     }
@@ -290,18 +291,7 @@ void ThreadPool::clear() {
     for (auto&& th : threads)
         th->wait_for_search_finished();
 
-    reset_managers();
-}
-
-void ThreadPool::reset_managers() {
-    // These two affect the time taken on the first move of a game:
-    main_manager()->bestPreviousAverageScore = VALUE_INFINITE;
-    main_manager()->previousTimeReduction    = 0.85;
-
-    main_manager()->callsCnt           = 0;
-    main_manager()->bestPreviousScore  = VALUE_INFINITE;
-    main_manager()->originalTimeAdjust = -1;
-    main_manager()->tm.clear();
+    main_manager()->clear();
 }
 
 void ThreadPool::run_on_thread(usize threadId, std::function<void()> f) {

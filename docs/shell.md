@@ -167,9 +167,9 @@ mid-search must end the process rather than leave a detached search running.
 
 **`setoption` goes through `UCIEngine::apply_idle`**, which stops the search, waits for it, then
 applies the change. `export_net` writes the embedded file and touches nothing a worker holds, so it
-does not stop the search. `ucinewgame` clears the table and the histories every worker holds and
-does not go through it either -- [the deadlock below](#the-deadlock-a-handler-that-waits-can-reach)
-is what that costs:
+does not stop the search. `ucinewgame` clears the table and the histories every worker holds, unless
+no search has run since the last clear, and does not go through it either --
+[the deadlock below](#the-deadlock-a-handler-that-waits-can-reach) is what that costs:
 
 ```sh
 git grep -n 'apply_idle' -- src
@@ -215,9 +215,9 @@ grep -n 'options.add' src/shell/engine.cpp
 |---|---|---|---|
 | `Debug Log File` | string | `start_logger` | tees stdin and stdout to a file |
 | `NumaPolicy` | string | parses and applies, **returns a diagnostic on failure** | rebinds threads |
-| `Threads` | spin | `resize_threads` | rebuilds the pool and re-snapshots the `Host` |
-| `Hash` | spin | `set_tt_size` | reallocates the table, cleared through the parallel-for |
-| `Clear Hash` | button | `search_clear` | clears TT, histories, and remaps the tablebases |
+| `Threads` | spin | `resize_threads` | rebuilds the pool and re-snapshots the `Host`; nothing when the count is the current one and no search has run since the last clear |
+| `Hash` | spin | `set_tt_size` | reallocates the table, cleared through the parallel-for; nothing under the same two conditions |
+| `Clear Hash` | button | `search_clear` | remaps the tablebases, and clears TT and histories if a search has run since the last clear |
 | `Ponder` | check | -- | copied into `SearchOptions`'s `ponder` |
 | `MultiPV` | spin | -- | how many root lines are searched |
 | `Skill Level` | spin | -- | with `UCI_Elo`, drives `Search::Skill` |

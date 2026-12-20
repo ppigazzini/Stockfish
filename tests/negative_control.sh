@@ -1075,6 +1075,29 @@ if selected repro-driver; then
     ( cd src && make -j"$(nproc)" build ARCH=x86-64-avx2 ) >/dev/null 2>&1
 fi
 
+row repro-dirty
+if selected repro-dirty; then
+    # ucinewgame clears nothing when Engine::dirty says no search has run, so the
+    # flag is what the reset rests on: a `go` that does not raise it leaves the
+    # table and the histories warm with search_clear() itself untouched.
+    echo "negative-control: repro [drv] -- go does not mark the engine dirty"
+    mutate src/shell/engine.cpp \
+        '    dirty = true;
+' \
+        ''
+    if ( cd src && make -j"$(nproc)" build ARCH=x86-64-avx2 ) >/dev/null 2>&1; then
+        if ( cd src && python3 ../tests/uci_driver.py repro ) >/dev/null 2>&1; then
+            echo "  NOT DETECTED -- node counts still repeated across ucinewgame"; FAIL=$((FAIL+1))
+        else
+            echo "  ok, red (1)"; PASS=$((PASS+1))
+        fi
+    else
+        restore; die "the repro-dirty mutant did not compile"
+    fi
+    restore
+    ( cd src && make -j"$(nproc)" build ARCH=x86-64-avx2 ) >/dev/null 2>&1
+fi
+
 # ------------------------------------------------------------------- iwyu
 
 row iwyu

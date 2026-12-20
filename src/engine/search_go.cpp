@@ -299,15 +299,10 @@ std::optional<GoResult> HeadlessRunner::run(Context&                   ctxRef,
     // whole seconds on a search that should take milliseconds.
     //
     // This is ThreadPool::clear's reset plus start_thinking's two per-go fields.
-    SearchManager& mgr           = *main.main_manager();
-    mgr.ponder                   = false;
-    mgr.stopOnPonderhit          = false;
-    mgr.callsCnt                 = 0;
-    mgr.originalTimeAdjust       = -1;
-    mgr.previousTimeReduction    = 0.85;
-    mgr.bestPreviousScore        = VALUE_INFINITE;
-    mgr.bestPreviousAverageScore = VALUE_INFINITE;
-    mgr.tm.clear();
+    SearchManager& mgr  = *main.main_manager();
+    mgr.ponder          = false;
+    mgr.stopOnPonderhit = false;
+    mgr.clear();
 
     ctx->stop.store(false);
     ctx->increaseDepth.store(true);

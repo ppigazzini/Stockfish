@@ -381,6 +381,8 @@ class SearchManager {
     // and `go wtime 0 btime N` read two budgets out of storage no search had
     // written. That fix belongs there and not here: the members are private, so
     // this site can do nothing but default-construct the object.
+    void clear();
+
     Stockfish::TimeManagement tm;
     double                    originalTimeAdjust = -1;
     int                       callsCnt           = 0;
