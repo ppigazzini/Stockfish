@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Walk the tablebase PV extension against the array that has to hold it.
+"""Walk the tablebase PV extension against the MAX_PLY bound its consumers keep.
 
-syzygy_extend_pv appends one move per iteration to RootMove::pv, which is a
-PVMoves -- a fixed Move[MAX_PLY + 1] whose push_back checks its bound with an
-assert. -DNDEBUG is what ships, so a walk longer than the array writes into the
-next RootMove of the vector holding it, and the first symptom is a SIGSEGV in a
-position nothing in the sweep distinguishes.
+syzygy_extend_pv appends one move per iteration to RootMove::pv, a RootPVMoves:
+a std::vector<Move> that reserves MAX_PLY and grows past it. The loop's own
+MAX_PLY guard is the only length bound. Without it a walk either never ends or
+prints a PV that the next iteration's copy into a PVMoves -- a fixed
+Move[MAX_PLY + 1] whose operator= clamps at MAX_PLY -- silently truncates.
 
 WHAT THIS ASSERTS, in order of how long it will keep being true:
 
@@ -14,21 +14,21 @@ WHAT THIS ASSERTS, in order of how long it will keep being true:
                               on the very first extension that would have needed
                               one, whatever the search does around it.
   the engine answers          every position gets its bestmove. A walk with no
-                              bound either overruns the array or does not
-                              terminate, and this catches the second.
+                              bound either outgrows what its consumers keep or
+                              does not terminate, and this catches the second.
 
 THE SWEEP IS A REPRODUCTION AND REPRODUCTIONS ROT. tests/tbpv.fens is a seeded
-sweep of KNNvKP positions, and it crashed a pre-fix binary at position 350 --
-but only through the corpus tbfetch.sh --men 5 fetches. Add stems and the same
-sweep passes on the same defect, because richer tables hand the search different
-scores and a different PV to extend. So a clean run means "this sequence found
-nothing", never "the bound holds"; the length assertion above is what carries a
-claim, and it is the one that does not depend on the search still producing the
-PV it produced the day the file was written.
+sweep of KNNvKP positions, and position 350 is where it reached the unbounded
+walk -- but only through the corpus tbfetch.sh --men 5 fetches. Add stems and
+the same sweep passes on the same defect, because richer tables hand the search
+different scores and a different PV to extend. So a clean run means "this
+sequence found nothing", never "the bound holds"; the length assertion above is
+what carries a claim, and it is the one that does not depend on the search still
+producing the PV it produced the day the file was written.
 
 Syzygy50MoveRule is off because that is what disarms the loop's other exit:
 `rule50 && pos.is_draw(0)` is constant-false with it off, and time_abort() is
-constant-false whenever use_time_management() is -- `go depth` here, `go
+constant-false whenever use_time_management() is false -- `go depth` here, `go
 infinite` and `go movetime` in a GUI.
 
 Stdlib only, single thread, no ucinewgame between positions: the search state

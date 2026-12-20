@@ -2721,7 +2721,7 @@ void syzygy_extend_pv(const Host&               host,
     // THE COUNT IS THE ONLY LENGTH BOUND ON THIS WALK. Every other exit is
     // conditional on the position: `rule50 && is_draw` is constant-false with
     // Syzygy50MoveRule off, time_abort() is constant-false whenever
-    // use_time_management() is -- `go infinite`, `go movetime`, `go depth`,
+    // use_time_management() is false -- `go infinite`, `go movetime`, `go depth`,
     // which is how a GUI analyses -- and the tables run out only where the walk
     // leaves them. A DTZ-optimal conversion is free to run longer than all of
     // them.

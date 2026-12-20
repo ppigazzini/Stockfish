@@ -301,9 +301,13 @@ a shown PV that draws is not a PV for a win.
 **Step 2 extends to mate**, playing the top-ranked (minimal-DTZ) move each ply until there are no
 legal moves. The result is *a possible continuation, not a proven mating line*: DTZ-optimal play
 gives optimal mates only for simple endgames. The loop's own
-`while (rootMove.pv.size() < MAX_PLY)` is what keeps it inside `PVMoves`'s `Capacity`, which is
-`MAX_PLY + 1`. That guard is the only bound: `PVMoves::push_back` checks its own with an `assert`
-alone, so nothing in the shipped build would catch a relaxation of it.
+`while (rootMove.pv.size() < MAX_PLY)` is the only length bound. `RootMove::pv` is a
+`RootPVMoves`, a `std::vector<Move>` that reserves `MAX_PLY` and grows past it, so nothing about
+the storage stops the walk; what stops it mattering is the consumer. `iterative_deepening` copies
+a root PV into a `PVMoves`, a fixed `Move[MAX_PLY + 1]`, and `PVMoves::operator=` clamps at
+`MAX_PLY` and drops the tail without a word. Relax the guard and the extension prints a line the
+next iteration silently truncates, or never ends where the tables, the clock and the fifty-move
+rule all leave it running.
 
 This is where the prober meets the clock. The whole function budgets itself against
 `Move Overhead` over twice the PV count, a fraction of a millisecond at the bottom of the
@@ -339,7 +343,7 @@ without the feature.
 |---|---|---|
 | `tests/tbfetch.sh` | the corpus every other row needs, verified by magic rather than by HTTP status | this page |
 | `tests/malformed.sh` | a known-bad table is still refused | this page |
-| `tests/tbpv.py` | the PV extension respects the array that has to hold it | this page |
+| `tests/tbpv.py` | the PV extension stops at `MAX_PLY` and terminates | this page |
 | `tests/fuzz.py --harness tb` | mutated bytes reach the decoder, and one table's corruption does not reach another's verdict | [tooling-ci.md](tooling-ci.md) |
 
 ### `tests/tbfetch.sh`
@@ -441,7 +445,7 @@ passing.
 
 ### `tests/tbpv.py`
 
-Walk the tablebase PV extension against the **array that has to hold it**.
+Walk the tablebase PV extension against the **`MAX_PLY` bound its consumers keep**.
 
 ```sh
 ./tests/tbfetch.sh --men 5              # 23 MB, once
@@ -449,32 +453,29 @@ python3 tests/tbpv.py                   # 350 positions, about 7 seconds
 python3 tests/tbpv.py --bin path/to/sf  # a binary you built
 ```
 
-`RootMove::pv` is a `PVMoves` -- a fixed `Move[PVMoves::Capacity]`, which is `MAX_PLY + 1`, whose
-`push_back` checks its bound with an `assert`, which `-DNDEBUG` removes from the build that
-ships. The bound and the array now read the same constant; they were two separate spellings with
-nothing making them agree. `syzygy_extend_pv`'s step 2
-appends one move per iteration, and its other three exits are all conditional on the position:
-`rule50 && is_draw` is constant-false with `Syzygy50MoveRule` off, `time_abort()` is
-constant-false whenever `use_time_management()` is -- `go infinite`, `go movetime`, `go depth`,
-which is how a GUI analyses -- and under `nodestime`, and the tables run out only where the walk
-leaves them. The length
-bound is the array's capacity, and nothing else supplies one.
+`syzygy_extend_pv`'s step 2 appends one move per iteration to `RootMove::pv`, a growable
+`RootPVMoves`, and its other three exits are all conditional on the position: `rule50 && is_draw`
+is constant-false with `Syzygy50MoveRule` off, `time_abort()` is constant-false whenever
+`use_time_management()` is false -- `go infinite`, `go movetime`, `go depth`, which is how a GUI
+analyses -- and under `nodestime`, and the tables run out only where the walk leaves them. The
+loop's `MAX_PLY` guard is the length bound, and nothing else supplies one: the vector grows, and
+the `PVMoves` a root PV is copied into clamps at `MAX_PLY` without saying so.
 
 Dispatched by `sanitizers.yml`, whose corpus step is `continue-on-error`, so a mirror outage
 costs this gate its run and not the workflow -- and the gate then SKIPs rather than passing.
 
 **No other gate can fail on this.** `bench` probes no tablebases, so the anchor, both perf gates
-and every sanitizer row stay green while the overflow is live. That is the hole this fills.
+and every sanitizer row stay green while the bound is missing. That is the hole this fills.
 
 Two assertions, and they age differently. The engine must answer every position -- a walk with no
-bound either overruns the array or does not terminate, and this catches the second. And no `pv`
-may exceed `MAX_PLY`, read out of `src/engine/types.h` rather than pinned here, which is the one
-that stays true whatever the search does around it.
+bound either outgrows what its consumers keep or does not terminate, and this catches the
+second. And no `pv` may exceed `MAX_PLY`, read out of `src/engine/types.h` rather than pinned
+here, which is the one that stays true whatever the search does around it.
 
 **The sweep is a reproduction, and reproductions rot.** `tests/tbpv.fens` is 350 seeded KNNvKP
 positions driven through one engine with no `ucinewgame` between them -- the state one search
-leaves is part of what the next is driven with -- and it took a pre-fix binary to SIGSEGV at
-position 350. It does that only through the corpus `--men 5` fetches: add stems and the same
+leaves is part of what the next is driven with -- and position 350 is where it reached the
+unbounded walk. It does that only through the corpus `--men 5` fetches: add stems and the same
 sweep passes on the same defect, because richer tables hand the search different scores and a
 different PV to extend. So the gate SKIPS, loudly, when the corpus it is handed is not that one,
 and a clean run means "this sequence found nothing" rather than "the bound holds".
