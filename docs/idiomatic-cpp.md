@@ -127,6 +127,9 @@ identifier. The header says so at the definition.
 grep -rn '\bRESTRICT\b' src/ --include=*.h --include=*.cpp | grep -v 'define RESTRICT'
 ```
 
+That prints only the definition's own comment: no file in `src/` writes `RESTRICT`. The macro is
+defined and unused, so the include rule above has no site to hold until one is added.
+
 **The lever is real and it is narrow.** It pays only where a reload actually happens; a value the
 compiler already holds in a register has no barrier to remove, and annotating it changes nothing
 while reading as though it did. Check the disassembly for the reload before writing `RESTRICT`.
