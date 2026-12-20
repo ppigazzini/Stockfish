@@ -50,10 +50,15 @@ result is one `Tablebases::Config` copied into every `Worker` as `w.tbConfig`.
 
 `rank_root_moves` **ranks; it does not filter**. `root_probe` writes a `tbRank` and a `tbScore` onto
 each root move and nothing is erased, then `rank_root_moves` stable-sorts by `tbRank`. The narrowing
-happens in the MultiPV loop of `iterative_deepening`, which walks forward only while `tbRank` is
-equal to the first move's, so the lines actually searched are the top-rank group. That is why a
-tablebase win is played correctly even at depth 1, and it is also why `Skill::pick_best` recomputes
-its score range explicitly: with tablebases at the root the list is ordered by rank, not by score.
+happens in the MultiPV loop of `iterative_deepening`, which searches the root moves in the groups
+`same_tb_group` draws: all winning moves are one group, all losing moves are one, and drawing moves
+are grouped by equal `tbRank`. A win group therefore holds moves of different DTZ, which lets the
+search find a shorter mate behind any of them.
+
+**The played move is not left to the score alone.** Unless the first line carries an exact mate
+score, `promote_best_tb_move` rotates the group's best `tbRank` to the front, so a tablebase win
+still converts at depth 1. It is also why `Skill::pick_best` recomputes its score range explicitly:
+the first root move need not be the best scored one.
 
 **The root result usually turns the in-search probe off.** When `config.rootInTB` holds and either
 DTZ was available or the root is not winning, `rank_root_moves` sets `config.cardinality = 0` -- so
