@@ -337,6 +337,17 @@ With no path set, nothing is discovered, no probe fires, and the bench signature
 unaffected. That is the property that keeps an unconfigured engine identical to one built
 without the feature.
 
+**A build without the feature has no prober at all.** `syzygy=no` passes `-DNO_TABLEBASES`, and
+both `wasm32` ARCHs set it in `src/Makefile`. `tbprobe.cpp` then compiles stubs: `init` finds
+nothing and prints no `Found` line, `MaxCardinality` stays 0, `probe_wdl` and `probe_dtz` write
+`FAIL`, and `rank_root_moves` returns a default `Config`, whose cardinality is zero. `SyzygyPath`
+is still an option there and takes any path without a word. The wasm lanes build it and bench
+it, which probes nothing; no gate on this page runs against it.
+
+```sh
+grep -n 'syzygy = no\|NO_TABLEBASES' src/Makefile
+```
+
 ## The gates
 
 | gate | what it proves here | owned by |
