@@ -497,6 +497,7 @@ the honest entry for every one that builds, publishes or re-runs rather than che
 | `codeql.yml` | static analysis; it runs no gate under `tests/` |
 | `rerun.yml` | no gate: when a Refish run fails and every failed job ended "not acquired" by a runner, it re-runs them, at most five times |
 | `upload_binaries.yml` | release artifacts |
+| `package_apk.yml` | no gate: it wraps the `arm64-universal` binary of `arm_compilation.yml` in an Android APK, through a wrapper project pinned by commit, and checks the package it built |
 | `official_release.yml` | the tagged release, on a manual dispatch only; it builds through the same reusable lanes and runs no gate of its own |
 | `perfbudget.yml` | `perfbudget.sh` at two tiers, base against head, then `textequal.sh` as `continue-on-error` -- the codegen comparison informs, it does not block |
 | `golden.yml` | `optiondefaults.sh`, then `golden.sh` against the corpora `tbfetch.sh --men 4` and `--men 5` fetch, the second best effort, then `liveness.sh` |
@@ -601,9 +602,10 @@ on top, which `lanecheck.sh` deliberately does not count, because a lane only a 
 gates no change.
 
 The two umbrellas call the same reusable lanes but one: `refish.yml` adds `platformbattery.yml`
-and the static half of `negative_control.sh`, and omits `msvc.yml` and the release plumbing --
-`Prerelease`, the two `upload_binaries.yml` jobs and `PublishPrerelease` -- which publishes
-artifacts rather than checking anything and self-excludes on a fork anyway. **`msvc.yml` is a
+and the static half of `negative_control.sh`, and omits `msvc.yml`, `package_apk.yml` and the release
+plumbing -- `Prerelease`, the two `upload_binaries.yml` jobs, `DevAndroidAPK` and
+`PublishPrerelease` -- which publishes artifacts rather than checking anything and self-excludes on a
+fork anyway. **`msvc.yml` is a
 gap, not plumbing**: `stockfish.yml` is filtered to `master` and `tools`, so nothing starts the
 MSVC lane on this branch, and a break only `cl` sees reaches `refish` unreported.
 `lanecheck.sh` still lists `msvc.yml` as reachable, because a `uses:` counts whoever writes it,
@@ -621,6 +623,7 @@ flowchart LR
     SF --> GO["golden.yml"]
     SF --> OTH["iwyu, games, matetrack, avx2_compilers,<br/>arm, wasm, universal"]
     SF --> MS["msvc.yml<br/>(stockfish.yml only)"]
+    SF --> APK["package_apk.yml<br/>(stockfish.yml only)"]
     SF --> UB["upload_binaries.yml<br/>(official repo only)"]
     RF --> T
     RF --> SAN

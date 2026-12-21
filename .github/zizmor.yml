@@ -1,6 +1,6 @@
 # Findings zizmor reports that this tree keeps, each with the reason. A rule is
 # ignored per FILE, not per line, because a line number moves with every edit
-# above it; each file named here has exactly one occurrence of its rule.
+# above it; every occurrence of the rule in a file named here has that reason.
 rules:
   # rerun.yml runs on workflow_run so it can re-run a Refish run's unacquired
   # jobs. It checks out nothing and runs no code from that run: it reads job
@@ -9,10 +9,11 @@ rules:
   dangerous-triggers:
     ignore:
       - rerun.yml
-  # softprops/action-gh-release in upstream's release plumbing. Both steps run
+  # softprops/action-gh-release in upstream's release plumbing. Each step runs
   # only on official-stockfish/Stockfish (`github.repository ==` guards), so a
   # rewrite onto the gh CLI could not be exercised by any run on this fork.
   superfluous-actions:
     ignore:
+      - official_release.yml
       - stockfish.yml
       - upload_binaries.yml
