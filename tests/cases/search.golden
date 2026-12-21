@@ -24,4 +24,4 @@ option name EvalFile type string default nn-f12a5c2e781c.nnue
 uciok
 info string Available processors: <cpus>
 info string Using 1 thread
-bestmove e2e4 ponder e7e5
+bestmove e2e4 ponder d7d5
