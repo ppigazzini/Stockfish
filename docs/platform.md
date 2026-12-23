@@ -253,9 +253,18 @@ grep -n 'class SharedMemoryBackend\|^#if\|^#elif\|^#else' src/platform/shm.h
 copy/move-constructible: the object lives in a segment another process may outlive, so nobody
 can run its destructor and it must contain no pointer into the process that wrote it.
 
-The segment is named from a hash of the content, plus `getExecutablePathHash()` as a
-discriminator: two different builds must not attach to each other's segment, and the
-executable's path is what distinguishes them.
+The segment is named from a content identifier, a NUMA discriminator and `getExecutablePathHash()`:
+two different builds must not attach to each other's segment, and the executable's path is what
+distinguishes them. The identifier depends on where the net came from:
+
+- **The embedded net** is identified by its file name, `engine_version_info()` and `ARCH`, known
+  before anything is loaded, so a second process attaches without reading the net at all.
+- **A net from a file** is identified by a hash of its content, taken after it is loaded.
+
+The first form trusts the version string to change when the stored layout does. Rebuild at the same
+path with a different layout and the same version string -- two uncommitted edits on one commit --
+while an engine of the previous build still runs, and the new one attaches to the old bytes. Stop the
+old engine first.
 
 `shm_unix.h` carries the POSIX implementation:
 

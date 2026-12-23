@@ -107,11 +107,12 @@ table are all `constexpr` and exist before `main`, so the first `Position` canno
 the tables its `set_extra_bitboards` reads.
 
 **The network is loaded inside the `make_unique<UCIEngine>` line**, and no call in the block
-says so. `Engine`'s member initialiser list runs `get_default_network()`, which is
-`Network::load` with an empty path; an empty path becomes `EvalFile::defaultName`, and on that
-path `load_internal` reads the EMBEDDED net out of `gEmbeddedNNUEData`. The directory loop that
-follows is guarded on `evalFile.current != evalfilePath`, so a successful embedded load opens no
-file at all.
+says so. `Engine`'s member initialiser list runs `load_default_network()`, which has
+`load_internal` read the EMBEDDED net out of `gEmbeddedNNUEData` straight into the shared segment,
+or attaches to the segment another process already filled and reads nothing. A build that embeds no
+net, or whose embedded net does not load, falls through to `get_default_network()`: `Network::load`
+with an empty path, which becomes `EvalFile::defaultName`. The directory loop there is guarded on
+`evalFile.current != evalfilePath`, so a successful embedded load opens no file at all.
 
 The filesystem is reached only when `EvalFile` names something other than the default, or when
 the embedded load failed. `Network::load` then tries, in order, the working directory, the

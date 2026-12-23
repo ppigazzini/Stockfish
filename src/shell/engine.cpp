@@ -55,6 +55,7 @@
 #include "../engine/tt.h"
 #include "../engine/tb_source.h"
 #include "../engine/searchoptions.h"
+#include "../engine/hashing.h"
 #include "../engine/history.h"
 #include "../engine/host.h"
 #include "../engine/bitboard.h"
@@ -144,7 +145,7 @@ Engine::Engine(std::optional<std::filesystem::path> path) :
     binaryDirectory(path ? CommandLine::get_binary_directory(*path) : std::filesystem::path{}),
     numaContext(NumaConfig::from_system(DefaultNumaPolicy)),
     networkFile{std::nullopt},
-    network(numaContext, get_default_network()) {
+    network(load_default_network()) {
 
     pos.set(StartFEN, false);
 
@@ -460,6 +461,39 @@ void Engine::verify_network() const {
 
         onVerifyNetwork(message);
     }
+}
+
+LazyNumaReplicatedSystemWide<NN::Network> Engine::load_default_network() {
+    // The embedded network is determined by the executable, which the shared memory
+    // is specific to. So the network is shared under its name and the engine version
+    // instead of under a hash of its content. That allows loading it straight into the
+    // shared memory, and not loading it at all if another process shares it already.
+    if (NN::Network::has_embedded())
+    {
+        usize id = hash_string(EvalFileDefaultName);
+
+        // Another version at the same path may store the network differently.
+        hash_combine(id, hash_string(engine_version_info()));
+
+#if defined(ARCH)
+        // A universal binary holds several architectures, which store the network differently.
+        hash_combine(id, hash_string(stringify(ARCH)));
+#endif
+
+        LazyNumaReplicatedSystemWide<NN::Network> embedded(numaContext, id, [](NN::Network& net) {
+            NN::EvalFile file;
+            net.load_internal(file);
+            return file.current.has_value();
+        });
+
+        if (embedded.has_value())
+        {
+            networkFile.current = networkFile.defaultName;
+            return embedded;
+        }
+    }
+
+    return {numaContext, get_default_network()};
 }
 
 LargePagePtr<Eval::NNUE::Network> Engine::get_default_network() {

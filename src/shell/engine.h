@@ -146,6 +146,8 @@ class Engine {
         ArenaInstallerTag();
     } arenaInstaller;
 
+    LazyNumaReplicatedSystemWide<Eval::NNUE::Network> load_default_network();
+
     const std::filesystem::path binaryDirectory;
 
     NumaReplicationContext numaContext;
