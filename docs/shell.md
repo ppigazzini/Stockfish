@@ -268,8 +268,9 @@ In:
 setoption name <N> value <V>  ->  OptionsMap::setoption  ->  Option::operator=
 ```
 
-`setoption` accumulates spaces into both the name and the value, so `Move Overhead` and a path with
-spaces both work. An unknown name prints `No such option:`.
+The name is its words joined by one space, so `Move Overhead` works however it is spaced. The value is
+the rest of the line with both ends trimmed: spaces inside it are kept, since a path may hold two in a
+row. An unknown name prints `No such option:`.
 
 `Option::operator=` validates and then fires:
 
