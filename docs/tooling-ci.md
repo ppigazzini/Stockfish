@@ -520,7 +520,7 @@ repository name or the workspace path, none of them free text from the triggerin
 reusable lane is called as `$/.github/workflows/<name>.yml`, the self-repository form.
 [`.github/zizmor.yml`](../.github/zizmor.yml) names the findings this tree keeps, each with its
 reason: `rerun.yml`'s `workflow_run` trigger, which checks out nothing and reads only job
-conclusions, and the two `softprops/action-gh-release` steps of the release plumbing, which run only
+conclusions, and the four `softprops/action-gh-release` steps of the release plumbing, which run only
 on official-stockfish and so could not be exercised here if rewritten. The version is pinned so a
 zizmor release cannot redden an unchanged tree; run the same command locally.
 

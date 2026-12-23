@@ -101,7 +101,7 @@ jobs:
 
       - name: Create Draft Prerelease
         if: steps.prerelease_metadata.outputs.release_tag != ''
-        uses: softprops/action-gh-release@v3.0.3
+        uses: softprops/action-gh-release@v3.1.0
         with:
           name: ${{ steps.prerelease_metadata.outputs.release_name }}
           tag_name: ${{ steps.prerelease_metadata.outputs.release_tag }}
@@ -270,7 +270,7 @@ jobs:
         with:
           name: stockfish-android-arm64-universal.apk
       - name: Upload Draft Release Asset
-        uses: softprops/action-gh-release@v3.0.3
+        uses: softprops/action-gh-release@v3.1.0
         with:
           tag_name: ${{ needs.Prerelease.outputs.release_tag }}
           draft: true

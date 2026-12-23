@@ -35,7 +35,7 @@ workflows:
     '.github/workflows/official_release.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/download-artifact@v8.0.1'
-        - 'softprops/action-gh-release@v3.0.3'
+        - 'softprops/action-gh-release@v3.1.0'
     '.github/workflows/package_apk.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/download-artifact@v8.0.1'
@@ -64,7 +64,7 @@ workflows:
     '.github/workflows/stockfish.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/download-artifact@v8.0.1'
-        - 'softprops/action-gh-release@v3.0.3'
+        - 'softprops/action-gh-release@v3.1.0'
     '.github/workflows/tests.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
@@ -80,7 +80,7 @@ workflows:
     '.github/workflows/upload_binaries.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/download-artifact@v8.0.1'
-        - 'softprops/action-gh-release@v3.0.3'
+        - 'softprops/action-gh-release@v3.1.0'
     '.github/workflows/wasm_compilation.yml':
         - 'actions/checkout@v7.0.1'
 dependencies:
@@ -171,8 +171,8 @@ dependencies:
         commit: 'sha1-6d2773bc0ef3005fd52e0ae0bb91782321793aec'
         owner_id: 7642579
         repo_id: 238024220
-    'softprops/action-gh-release@v3.0.3':
-        ref: 'v3.0.3'
-        commit: 'sha1-efb35369e0ad2afab669f228072c1b0d510eae64'
+    'softprops/action-gh-release@v3.1.0':
+        ref: 'v3.1.0'
+        commit: 'sha1-b8fc24e13ab96efed5a0dd7ec0e96411a26065e3'
         owner_id: 2242
         repo_id: 204253808

@@ -175,7 +175,7 @@ jobs:
         with:
           name: stockfish-android-arm64-universal.apk
       - name: Upload Draft Release Asset
-        uses: softprops/action-gh-release@v3.0.3
+        uses: softprops/action-gh-release@v3.1.0
         with:
           tag_name: ${{ needs.OfficialReleaseDraft.outputs.release_tag }}
           draft: true
