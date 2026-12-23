@@ -298,10 +298,11 @@ std::optional<GoResult> HeadlessRunner::run(Context&                   ctxRef,
     // every call seeds the aspiration window from an unrelated one, which costs
     // whole seconds on a search that should take milliseconds.
     //
-    // This is ThreadPool::clear's reset plus start_thinking's two per-go fields.
+    // This is ThreadPool::clear's reset plus start_thinking's three per-go fields.
     SearchManager& mgr  = *main.main_manager();
     mgr.ponder          = false;
     mgr.stopOnPonderhit = false;
+    mgr.callsCnt        = 0;
     mgr.clear();
 
     ctx->stop.store(false);
