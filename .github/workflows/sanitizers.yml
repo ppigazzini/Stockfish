@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         config:
-          - name: Ubuntu 22.04 GCC
+          - name: Ubuntu 22.04 GCC 16
             os: ubuntu-22.04
             compiler: g++
             comp: gcc
@@ -94,6 +94,15 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+
+      - name: Restore the GCC 16 packages
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: gcc16-debs
+          key: gcc16-debs-ubuntu-22.04-${{ runner.arch }}-v1
+
+      - name: Install GCC 16
+        run: ../.github/ci/install_gcc.sh 16
 
       - name: Restore syzygy test data
         id: cache-syzygy-test

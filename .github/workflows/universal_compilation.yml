@@ -32,58 +32,22 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      # GCC 15 comes from the toolchain PPA, which answers 503 for long stretches --
-      # half of a run of probes on one afternoon -- and egor-tensin/setup-gcc made
-      # one apt attempt it did not check: apt failed, the step passed, and the job
-      # died at the link naming gcc-15 (refish run 45172214197, both Linux
-      # universal builds). So the packages a successful install fetched are kept in
-      # the cache and installed from there, and only a cold cache goes to the PPA,
-      # with apt retrying each fetch and the whole install retried after a growing
-      # pause. Same install either way: g++-15 without recommends, then
-      # cc/gcc/c++/g++ linked in /usr/local/bin, as setup-gcc linked them.
-      - name: Restore the GCC 15 packages
-        id: gcc15
+      - name: Restore the GCC 16 packages
+        id: gcc16
         uses: actions/cache/restore@v6.1.0
         with:
-          path: gcc15-debs
-          key: gcc15-debs-ubuntu-22.04-${{ runner.arch }}-v1
+          path: gcc16-debs
+          key: gcc16-debs-ubuntu-22.04-${{ runner.arch }}-v1
 
-      - name: Install GCC 15
-        run: |
-          if compgen -G 'gcc15-debs/*.deb' > /dev/null \
-             && sudo DEBIAN_FRONTEND=noninteractive \
-                  apt-get install -yq --no-install-recommends ./gcc15-debs/*.deb; then
-            echo "GCC 15 installed from the cached packages"
-          else
-            rm -rf gcc15-debs
-            for attempt in 1 2 3 4 5 6; do
-              if sudo add-apt-repository --yes --no-update ppa:ubuntu-toolchain-r/test \
-                 && sudo apt-get -o Acquire::Retries=10 update \
-                 && sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=10 \
-                      -o APT::Keep-Downloaded-Packages=true \
-                      install -yq --no-install-recommends g++-15; then
-                break
-              fi
-              if [ "$attempt" = 6 ]; then
-                echo "::error::GCC 15 did not install from the toolchain PPA in 6 attempts"
-                exit 1
-              fi
-              sleep $((attempt * 45))
-            done
-            mkdir -p gcc15-debs
-            cp /var/cache/apt/archives/*.deb gcc15-debs/
-          fi
-          for link in cc:gcc-15 gcc:gcc-15 c++:g++-15 g++:g++-15; do
-            sudo ln -sf "$(command -v "${link#*:}")" "/usr/local/bin/${link%%:*}"
-          done
-          g++ --version | head -1
+      - name: Install GCC 16
+        run: ./.github/ci/install_gcc.sh 16
 
-      - name: Keep the GCC 15 packages
-        if: steps.gcc15.outputs.cache-hit != 'true'
+      - name: Keep the GCC 16 packages
+        if: steps.gcc16.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6.1.0
         with:
-          path: gcc15-debs
-          key: gcc15-debs-ubuntu-22.04-${{ runner.arch }}-v1
+          path: gcc16-debs
+          key: gcc16-debs-ubuntu-22.04-${{ runner.arch }}-v1
 
       - name: Download SDE package
         uses: petarpetrovt/setup-sde@v6.0
@@ -149,6 +113,12 @@ jobs:
           msystem: mingw64
           install: mingw-w64-x86_64-gcc make git zip
 
+      - name: Check compiler
+        run: |
+          pacman --noconfirm -Sy mingw-w64-x86_64-gcc mingw-w64-x86_64-gcc-libs mingw-w64-x86_64-zlib mingw-w64-x86_64-mpc
+          g++ --version
+          test "$(g++ -dumpversion | cut -d. -f1)" -ge 16
+
       - name: Download SDE package
         uses: petarpetrovt/setup-sde@v6.0
         with:
@@ -209,58 +179,22 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      # GCC 15 comes from the toolchain PPA, which answers 503 for long stretches --
-      # half of a run of probes on one afternoon -- and egor-tensin/setup-gcc made
-      # one apt attempt it did not check: apt failed, the step passed, and the job
-      # died at the link naming gcc-15 (refish run 45172214197, both Linux
-      # universal builds). So the packages a successful install fetched are kept in
-      # the cache and installed from there, and only a cold cache goes to the PPA,
-      # with apt retrying each fetch and the whole install retried after a growing
-      # pause. Same install either way: g++-15 without recommends, then
-      # cc/gcc/c++/g++ linked in /usr/local/bin, as setup-gcc linked them.
-      - name: Restore the GCC 15 packages
-        id: gcc15
+      - name: Restore the GCC 16 packages
+        id: gcc16
         uses: actions/cache/restore@v6.1.0
         with:
-          path: gcc15-debs
-          key: gcc15-debs-ubuntu-22.04-${{ runner.arch }}-v1
+          path: gcc16-debs
+          key: gcc16-debs-ubuntu-22.04-${{ runner.arch }}-v1
 
-      - name: Install GCC 15
-        run: |
-          if compgen -G 'gcc15-debs/*.deb' > /dev/null \
-             && sudo DEBIAN_FRONTEND=noninteractive \
-                  apt-get install -yq --no-install-recommends ./gcc15-debs/*.deb; then
-            echo "GCC 15 installed from the cached packages"
-          else
-            rm -rf gcc15-debs
-            for attempt in 1 2 3 4 5 6; do
-              if sudo add-apt-repository --yes --no-update ppa:ubuntu-toolchain-r/test \
-                 && sudo apt-get -o Acquire::Retries=10 update \
-                 && sudo DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=10 \
-                      -o APT::Keep-Downloaded-Packages=true \
-                      install -yq --no-install-recommends g++-15; then
-                break
-              fi
-              if [ "$attempt" = 6 ]; then
-                echo "::error::GCC 15 did not install from the toolchain PPA in 6 attempts"
-                exit 1
-              fi
-              sleep $((attempt * 45))
-            done
-            mkdir -p gcc15-debs
-            cp /var/cache/apt/archives/*.deb gcc15-debs/
-          fi
-          for link in cc:gcc-15 gcc:gcc-15 c++:g++-15 g++:g++-15; do
-            sudo ln -sf "$(command -v "${link#*:}")" "/usr/local/bin/${link%%:*}"
-          done
-          g++ --version | head -1
+      - name: Install GCC 16
+        run: ./.github/ci/install_gcc.sh 16
 
-      - name: Keep the GCC 15 packages
-        if: steps.gcc15.outputs.cache-hit != 'true'
+      - name: Keep the GCC 16 packages
+        if: steps.gcc16.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6.1.0
         with:
-          path: gcc15-debs
-          key: gcc15-debs-ubuntu-22.04-${{ runner.arch }}-v1
+          path: gcc16-debs
+          key: gcc16-debs-ubuntu-22.04-${{ runner.arch }}-v1
 
       - name: Install qemu-user
         run: |

@@ -12,7 +12,7 @@ jobs:
   Matetrack:
     name: Games
     runs-on: ubuntu-22.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - name: Checkout SF repo
         uses: actions/checkout@v7.0.1
@@ -20,6 +20,15 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           path: Stockfish
           persist-credentials: false
+
+      - name: Restore the GCC 16 packages
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: gcc16-debs
+          key: gcc16-debs-ubuntu-22.04-${{ runner.arch }}-v1
+
+      - name: Install GCC 16
+        run: Stockfish/.github/ci/install_gcc.sh 16
 
       - name: build debug enabled version of SF
         working-directory: Stockfish/src

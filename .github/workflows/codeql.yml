@@ -1,17 +1,7 @@
 name: "CodeQL"
 
 on:
-  push:
-    branches: ["master"]
-  pull_request:
-    # The branches below must be a subset of the branches above
-    branches: ["master"]
-  schedule:
-    - cron: "17 18 * * 1"
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  workflow_call:
 
 # Least privilege at the workflow level so a job added later inherits it.
 # A job needing more declares it and that grant wins.
@@ -25,6 +15,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       actions: read
+      checks: read
       contents: read
       security-events: write
 
@@ -63,3 +54,27 @@ jobs:
         uses: github/codeql-action/analyze@v4.38.2
         with:
           category: "/language:${{matrix.language}}"
+
+      - name: Check code scanning results
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          for attempt in {1..60}; do
+            if results=$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT/check-runs?per_page=100" --paginate --slurp 2>&1); then
+              conclusion=$(jq -r '[.[].check_runs[] | select(.app.name == "GitHub Advanced Security" and .name == "CodeQL")] | sort_by(.completed_at // .started_at) | last.conclusion // empty' <<< "$results")
+              if [[ "$conclusion" == "success" ]]; then
+                echo "Code scanning completed successfully"
+                exit 0
+              elif [[ -n "$conclusion" ]]; then
+                echo "::error::Code scanning completed with conclusion: $conclusion"
+                exit 1
+              fi
+            else
+              echo "::warning::Unable to query Code scanning results: $results"
+            fi
+            sleep 5
+          done
+          echo "::error::Timed out waiting for Code scanning results"
+          exit 1

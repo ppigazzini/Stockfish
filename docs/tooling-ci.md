@@ -494,7 +494,7 @@ the honest entry for every one that builds, publishes or re-runs rather than che
 | `msvc.yml` | upstream's MSVC lane: `cl` at avx2 and avx512icl, `signature.sh` on the first -- a runner cannot execute AVX-512, so the second is build-only. Only `stockfish.yml` calls it |
 | `arm_compilation.yml`, `universal_compilation.yml`, `wasm_compilation.yml` | the remaining targets, each benching `signature.sh` |
 | `iwyu.yml` | `iwyu.sh` in native mode, which is the only mode with an absolute verdict |
-| `codeql.yml` | static analysis; it runs no gate under `tests/` |
+| `codeql.yml` | static analysis, and on a pull request the wait for its verdict; it runs no gate under `tests/` |
 | `rerun.yml` | no gate: when a Refish run fails and every failed job ended "not acquired" by a runner, it re-runs them, at most five times |
 | `upload_binaries.yml` | release artifacts |
 | `package_apk.yml` | no gate: it wraps the `arm64-universal` binary of `arm_compilation.yml` in an Android APK, through a wrapper project pinned by commit, and checks the package it built |
@@ -537,10 +537,11 @@ ten jobs while `macos-26` placed every sibling port's macOS lane in the same hou
 pool leaves unacquired is retried by `rerun.yml`, which re-runs a failed Refish run only when every
 failure was a job no runner picked up. The Linux
 universal builds keep upstream's `ubuntu-22.04`, so the binaries keep its glibc floor, and take
-GCC 15 from the toolchain PPA -- but from the Actions cache once one run has fetched it, since the
-PPA answers 503 for long stretches, with a cold cache retrying apt and the whole install.
-Upstream's `egor-tensin/setup-gcc` step makes one `apt` attempt and does not check it, so a PPA
-503 fails the job one step later. `sanitizers.yml`'s malformed-table job caches its 3-man
+GCC 16 from the toolchain PPA, as `sanitizers.yml`, `games.yml`, `matetrack.yml` and the GCC row of
+`tests.yml` do. `.github/ci/install_gcc.sh` installs it from the Actions cache once one run has
+fetched it, since the PPA answers 503 for long stretches, and a cold cache retries apt and the whole
+install. Upstream's `egor-tensin/setup-gcc` step makes one `apt` attempt and does not check it, so a
+PPA 503 fails the job one step later. `sanitizers.yml`'s malformed-table job caches its 3-man
 corpus under the key `platformbattery.yml` uses, so the tablebase mirror is needed only on a
 cold cache: nine of `malformed.sh`'s fixtures are bytes of real tables, and the gate fails when
 they cannot run. The Android jobs retry `sdkmanager`'s NDK install, which downloads from Google
@@ -594,7 +595,7 @@ construction, so a second host's numbers would not pool with the first's.
 
 A gate runs only if something can start the workflow that names it. **Two** entry points fan
 out: `stockfish.yml` for the branches upstream builds and `refish.yml` for this one.
-`codeql.yml` and `site.yml` trigger themselves, `fuzz.yml` hangs off a cron, `rerun.yml` off a
+`site.yml` triggers itself, `fuzz.yml` hangs off a cron, `rerun.yml` off a
 finished Refish run, and `official_release.yml` off a manual dispatch alone. Every other
 workflow declares `workflow_call`, so it runs when an umbrella calls it and never otherwise --
 `docs.yml`, `golden.yml`, `perfbudget.yml` and `platformbattery.yml` add a `workflow_dispatch`
@@ -615,13 +616,12 @@ startable or not.
 flowchart LR
     P(["push / pull_request"]) --> SF["stockfish.yml"]
     R(["push to refish / github_ci"]) --> RF["refish.yml"]
-    P --> CQ["codeql.yml"]
     SF --> T["tests.yml"]
     SF --> SAN["sanitizers.yml"]
     SF --> PB["perfbudget.yml"]
     SF --> D["docs.yml"]
     SF --> GO["golden.yml"]
-    SF --> OTH["iwyu, games, matetrack, avx2_compilers,<br/>arm, wasm, universal"]
+    SF --> OTH["iwyu, codeql, games, matetrack,<br/>avx2_compilers, arm, wasm, universal"]
     SF --> MS["msvc.yml<br/>(stockfish.yml only)"]
     SF --> APK["package_apk.yml<br/>(stockfish.yml only)"]
     SF --> UB["upload_binaries.yml<br/>(official repo only)"]

@@ -154,7 +154,7 @@ dispatched() {
 # exists to refuse, one level up from a missing lane.
 #
 # PER TRIGGER, not per workflow, and that distinction is the whole correctness of
-# this function. codeql.yml carries `push: branches: [master]` AND a weekly
+# this function. A workflow can carry `push: branches: [master]` AND a weekly
 # `schedule:`. Judging the workflow on its push filter alone calls it unreachable
 # here and invents a hole; the schedule has no branch filter and fires regardless.
 #

@@ -65,6 +65,15 @@ jobs:
     name: IWYU
     needs: [Matrix]
     uses: $/.github/workflows/iwyu.yml
+  CodeQL:
+    name: CodeQL
+    needs: [Matrix, CompilerCheck, IWYU]
+    uses: $/.github/workflows/codeql.yml
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      security-events: write
   Sanitizers:
     name: Sanitizers
     needs: [Matrix, CompilerCheck, IWYU]

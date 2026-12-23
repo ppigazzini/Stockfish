@@ -24,6 +24,15 @@ jobs:
           path: Stockfish
           persist-credentials: false
 
+      - name: Restore the GCC 16 packages
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: gcc16-debs
+          key: gcc16-debs-ubuntu-22.04-${{ runner.arch }}-v1
+
+      - name: Install GCC 16
+        run: Stockfish/.github/ci/install_gcc.sh 16
+
       - name: build SF
         working-directory: Stockfish/src
         run: make -j profile-build
