@@ -32,7 +32,7 @@
 #
 # Exit codes:  0 every fixture refused   1 a fixture was not   2 skipped
 #
-# A SKIP IS NOT A PASS, and nine of the eighteen fixtures below need the 3-man
+# A SKIP IS NOT A PASS, and ten of the nineteen fixtures below need the 3-man
 # corpus. Reaching the end with any of them unrun exits 2, the code this header
 # has always named: a gate that returns 0 over half its cases counts in a lane
 # summary as coverage it did not provide.
@@ -51,7 +51,7 @@ EXE=${EXE:-}
 # -- so a GIT WORKTREE starts without it while the checkout it was cut from has
 # it already. `git rev-parse --git-common-dir` names that checkout's .git, and
 # its parent is where tbfetch.sh put the tables, so a worktree finds them
-# instead of skipping eight fixtures a metre from the files.
+# instead of skipping ten fixtures a metre from the files.
 corpus_default() {
     local common
     [ -d "$ROOT/tests/syzygy-3man" ] && { echo "$ROOT/tests/syzygy-3man"; return; }
@@ -74,7 +74,7 @@ usage: tests/malformed.sh [--exe PATH] [--arch ARCH] [--jobs N] [--corpus DIR]
                 it appears to.
   --arch ARCH   build architecture (default x86-64-avx2)
   --jobs N      parallel build jobs (default: nproc)
-  --corpus DIR  3-man Syzygy tables for the eight corpus fixtures. Defaults to
+  --corpus DIR  3-man Syzygy tables for the ten corpus fixtures. Defaults to
                 tests/syzygy-3man in this tree, then in the checkout a worktree
                 was cut from. Without them the gate exits 2, not 0.
 EOF
@@ -610,6 +610,21 @@ if [ -f "$CORPUS/KQvK.rtbw" ]; then
     check "truncated-table" "$dir" "4k3/8/8/8/8/8/8/3QK3 w - - 0 1"
 else
     echo "malformed: truncated-table  SKIPPED -- no 3-man corpus; run tests/tbfetch.sh"
+    SKIP=$((SKIP+1))
+fi
+
+if [ -f "$CORPUS/KQvK.rtbw" ]; then
+    dir="$WORK/fx/short-table"
+    mkdir -p "$dir"
+    cp "$CORPUS"/*.rtb? "$dir/"
+    # Cut to a size a table may have, 64 + 16. Every byte left is the shipped
+    # one, so no field is out of its domain and only the comparison against the
+    # end of the file can refuse it. A reader without that comparison takes the
+    # table and says nothing, whatever the page after the mapping holds.
+    truncate -s 80 "$dir/KQvK.rtbw"
+    check "short-table    " "$dir" "4k3/8/8/8/8/8/8/3QK3 w - - 0 1"
+else
+    echo "malformed: short-table     SKIPPED -- no 3-man corpus; run tests/tbfetch.sh"
     SKIP=$((SKIP+1))
 fi
 

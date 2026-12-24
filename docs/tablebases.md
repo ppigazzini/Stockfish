@@ -433,13 +433,14 @@ and a blob hides that:
 | `flags-vs-material` | the `Split`/`HasPawns` bits against the material asked for | a file laid out to one plan and read to another |
 | `bitstream-walk` | a block index from the padded region of `blockLength[]` | a forward stream walk leaving the mapping at both ends |
 | `sparse-block` | the first `SparseEntry` block index = `0xFFFFFFFF` | a block far past `blockLengthSize` |
+| `short-table` | `KQvK.rtbw` cut to 80 bytes, a size a table may have | a block span outside the mapping, with every field in its domain |
 | `symmetric-dtz-black` | a `KPvKP` pair whose DTZ file sets `STM` on every file | `probe_dtz` recursing until ASan's stack-overflow; exit 139 from upstream |
 | `symmetric-dtz-white` | the same pair with `STM` clear, as every real table has it | nothing -- the control: it must load without a diagnostic |
 | `alloc-failure` | 16 threads with 128 MB of address space left | an allocation the host refuses, rather than a corrupt file |
 
 The last is a different question from the rest -- it asks what the engine does when the
 allocator says no, which no mutated file can provoke -- and it is here because the answer has
-the same shape: report and stay up.
+the same shape: a diagnostic, never a signal or a hang.
 
 The four preceding it were found by `fuzz.py`'s `tb` harness and are replayed as the exact byte
 edits it made. Three of them need the 3-man corpus and **skip visibly** without it; a skip is

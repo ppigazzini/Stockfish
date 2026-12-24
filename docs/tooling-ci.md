@@ -548,7 +548,7 @@ fetched it, since the PPA answers 503 for long stretches, and a cold cache retri
 install. Upstream's `egor-tensin/setup-gcc` step makes one `apt` attempt and does not check it, so a
 PPA 503 fails the job one step later. `sanitizers.yml`'s malformed-table job caches its 3-man
 corpus under the key `platformbattery.yml` uses, so the tablebase mirror is needed only on a
-cold cache: nine of `malformed.sh`'s fixtures are bytes of real tables, and the gate fails when
+cold cache: ten of `malformed.sh`'s fixtures are bytes of real tables, and the gate fails when
 they cannot run. The Android jobs retry `sdkmanager`'s NDK install, which downloads from Google
 once and does not retry, and count it done only when the NDK's `clang` is there. Upstream's six
 cache saves -- Homebrew, `qemu-user`, matetrack's tables and the syzygy test data -- run only on

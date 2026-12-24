@@ -943,9 +943,9 @@ if selected malformed; then
     # "does the file hold this span" is removed, by putting the mapping's end a
     # million times further out than the file.
     #
-    # Two fixtures ride on that answer alone -- the btree the file declares 65535
-    # symbols for, and the real table whose flags byte sends the parser down the
-    # full decode path -- and both go back to reading past the mapping.
+    # One fixture rides on that answer alone: short-table, a shipped table cut to
+    # 80 bytes, which the mutant accepts without a word. The others are refused by
+    # a check on what a field may hold, whether or not the bound is there.
     echo "negative-control: malformed   -- the mapping end pushed past the file"
     mutate src/platform/syzygy/tbprobe.cpp \
         'if (data && !set(e, data, (const u8*) e.baseAddress + size))' \
