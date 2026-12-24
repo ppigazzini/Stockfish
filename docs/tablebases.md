@@ -435,7 +435,7 @@ and a blob hides that:
 | `sparse-block` | the first `SparseEntry` block index = `0xFFFFFFFF` | a block far past `blockLengthSize` |
 | `symmetric-dtz-black` | a `KPvKP` pair whose DTZ file sets `STM` on every file | `probe_dtz` recursing until ASan's stack-overflow; exit 139 from upstream |
 | `symmetric-dtz-white` | the same pair with `STM` clear, as every real table has it | nothing -- the control: it must load without a diagnostic |
-| `alloc-failure` | 16 threads under a 128 MB allocation cap | an allocation the host refuses, rather than a corrupt file |
+| `alloc-failure` | 16 threads with 128 MB of address space left | an allocation the host refuses, rather than a corrupt file |
 
 The last is a different question from the rest -- it asks what the engine does when the
 allocator says no, which no mutated file can provoke -- and it is here because the answer has

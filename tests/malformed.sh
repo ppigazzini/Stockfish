@@ -387,21 +387,41 @@ fi
 # refuse are a signal, an abort, and a hang. A hang is the one a timeout in the
 # harness would otherwise report as a rig fault, so every case owns a deadline.
 #
-# THE FAILURE IS INJECTED THROUGH THE SANITIZER, not through `ulimit -v`. ASan
-# reserves a shadow mapping measured in terabytes before main, so an address
-# space limit small enough to fail an engine allocation kills the sanitized
-# binary at startup and proves nothing. `max_allocation_size_mb` fails exactly
-# the allocations above a chosen size, and `allocator_may_return_null` makes
-# that failure a null return rather than the sanitizer's own abort -- which is
-# what the engine has to survive. The limit sits above the net (46 MB) and below
-# the pawn history at 16 threads (256 MiB), so startup completes and the
-# setoption is what fails.
+# The failure is injected by limiting the address space of the RUNNING engine.
+# ASan reserves a shadow mapping measured in terabytes before main, so `ulimit -v`
+# small enough to matter kills the sanitized binary at startup. ASan's own
+# `max_allocation_size_mb` bounds malloc alone, and every large block here comes
+# from mmap. Lowered after `readyok`, to what the process maps plus some room, the
+# limit refuses the next large block whichever call asks for it. The room sits
+# below the pawn history at 16 threads (256 MiB).
 check_resource() {
-    local name=$1 asan=$2 deadline=$3; shift 3
+    local name=$1 room_mb=$2 deadline=$3; shift 3
     local out rc
-    out=$( ( printf '%s\n' "$@"; sleep 0.5 ) \
-           | ( cd "$EXEDIR" && ASAN_OPTIONS="$asan" \
-               timeout -s KILL "$deadline" "$EXE" ) 2>&1 )
+    out=$(python3 - "$EXE" "$room_mb" "$deadline" "$@" 2>&1 <<'PY'
+import os
+import resource
+import subprocess
+import sys
+import threading
+
+exe, room, deadline, commands = sys.argv[1], int(sys.argv[2]), float(sys.argv[3]), sys.argv[4:]
+engine = subprocess.Popen([exe], cwd=os.path.dirname(exe), text=True, stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+wedged = threading.Timer(deadline, engine.kill)
+wedged.start()
+engine.stdin.write("isready\n")
+engine.stdin.flush()
+if not any(line.strip() == "readyok" for line in engine.stdout):
+    sys.exit("the engine never became ready")
+with open(f"/proc/{engine.pid}/statm") as statm:
+    mapped = int(statm.read().split()[0]) * resource.getpagesize()
+limit = mapped + (room << 20)
+resource.prlimit(engine.pid, resource.RLIMIT_AS, (limit, limit))
+print(engine.communicate("".join(c + "\n" for c in commands))[0], end="")
+wedged.cancel()
+sys.exit(engine.returncode if engine.returncode >= 0 else 128 - engine.returncode)
+PY
+)
     rc=$?
 
     local bad=0
@@ -613,12 +633,7 @@ else
 fi
 
 echo
-# 128 MB stopped provoking anything: upstream's move of large aligned
-# allocations to mmap put the arena and the transposition table outside
-# ASAN's max_allocation_size_mb, which bounds malloc only, and the largest
-# remaining malloc is the network at 109.7 MB -- just under the old cap. 64 MB
-# puts the cap below it with margin, so the case reaches a real failure again.
-check_resource "alloc-failure  " "allocator_may_return_null=1:max_allocation_size_mb=64" 60 \
+check_resource "alloc-failure  " 128 60 \
     "setoption name Threads value 16" "isready" "quit"
 
 echo
