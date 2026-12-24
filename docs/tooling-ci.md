@@ -531,7 +531,7 @@ zizmor release cannot redden an unchanged tree; run the same command locally.
 
 **Every job but one names its runner image** rather than a `-latest` alias, so no image moves
 under a lane: where upstream writes the alias -- `avx2_compilers.yml`, `wasm_compilation.yml`,
-`codeql.yml` and `msvc.yml` -- this tree names `ubuntu-26.04` and `windows-2025`, the images
+`package_apk.yml`, `codeql.yml` and `msvc.yml` -- this tree names `ubuntu-26.04` and `windows-2025`, the images
 those aliases boot today, and `refish.yml`'s matrix step names `ubuntu-26.04` too. The one is
 `iwyu.yml`, which keeps upstream's `ubuntu-latest`: its job runs inside upstream's `iwyu-17`
 container, so the alias moves the host under the toolchain rather than the toolchain. The
