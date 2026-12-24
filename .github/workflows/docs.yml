@@ -26,7 +26,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       # The gates that ask what upstream has read its commits: shellcheck.sh the
-      # tree at the pin in tests/UPSTREAM_BASE, anchor.sh the fork point,
+      # tree at the pin in tests/UPSTREAM_BASE, syncstatus.sh every commit up to
+      # it, anchor.sh the fork point,
       # `git merge-base HEAD master`. A checkout of the fork has neither the pin
       # nor a local master, and origin/master is the fork's own, which can lag
       # upstream and put upstream's commits in this branch's scope. Not on master
@@ -128,6 +129,11 @@ jobs:
       # the one AGENTS.md's rule names.
       - name: Bench anchor
         run: ./tests/anchor.sh
+
+      # Reads the same record against upstream's: every commit up to the pin is
+      # here, once and in order. Needs upstream's master, fetched above.
+      - name: Upstream sync status
+        run: ./tests/syncstatus.sh
 
       # Ask the boundary question at the link, so this one builds: depcheck reads
       # `#include` lines, this asks whether an engine OBJECT references a symbol

@@ -205,6 +205,7 @@ git cherry-pick --no-commit -X find-renames=15% <sha>
 - **Measure an engine change before it lands**, on both compilers and in both build modes. Refuse
   the part that costs, keep this branch's code there, and put the figures in the body.
 - **A commit with nothing to carry still lands**, moving the pin alone and saying why.
+- **`tests/syncstatus.sh` after the last one**: every commit up to the pin, once and in order.
 
 [docs/tooling-ci.md](docs/tooling-ci.md) carries the procedure and what no conflict shows.
 

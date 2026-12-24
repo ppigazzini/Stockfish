@@ -1430,6 +1430,25 @@ if selected anchor-stale; then
     restore
 fi
 
+row syncstatus static
+if selected syncstatus; then
+    # A sync commit cannot be planted, a pin can: one back, the branch carries a
+    # commit the pin does not name, which is what a skipped or repeated pick looks
+    # like from the other side. On a commit of this branch it is not upstream's.
+    echo "negative-control: syncstatus  -- the pin off the commit last carried"
+    pin=$(cat tests/UPSTREAM_BASE)
+    for wrong in "$pin^" HEAD; do
+        mutate tests/UPSTREAM_BASE "$pin" "$(git rev-parse "$wrong")"
+        ./tests/syncstatus.sh >/dev/null 2>&1; got=$?
+        if [ "$got" = 1 ]; then
+            echo "  ok, red (1)"; PASS=$((PASS+1))
+        else
+            echo "  NOT DETECTED -- exit $got with the pin at $wrong"; FAIL=$((FAIL+1))
+        fi
+        restore
+    done
+fi
+
 # --------------------------------------------------------------- type design
 
 row b5-mismatch static
