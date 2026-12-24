@@ -19,6 +19,7 @@
 #include "engine.h"
 
 #include "../engine/arena.h"
+#include "../engine/compiler.h"
 #include "../engine/output_sink.h"
 #include "../engine/parallel.h"
 #include "../engine/worker_set.h"
@@ -39,6 +40,7 @@
 #include "../platform/misc.h"
 #include "../engine/nnue/network.h"
 #include "../engine/nnue/nnue_common.h"
+#include "../engine/nnue/nnue_misc.h"
 #include "../platform/numa.h"
 #include "perft.h"
 #include "../engine/position.h"

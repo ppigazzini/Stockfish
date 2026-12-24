@@ -41,6 +41,9 @@
 #if defined(USE_AVX512) || defined(USE_AVX2)
     #include <immintrin.h>
 #endif
+#if defined(USE_AVX512ICL)
+    #include <xmmintrin.h>  // _MM_SHUFFLE
+#endif
 
 // Spelled here rather than in compiler.h because one function needs it and the
 // reason is local: MovePicker::generate_stage() has a single call site, which

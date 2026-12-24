@@ -22,7 +22,6 @@
 
 #include "../output_sink.h"
 
-#include <algorithm>
 #include <cassert>
 #include <fstream>
 #include <iostream>

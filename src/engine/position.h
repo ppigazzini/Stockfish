@@ -32,6 +32,10 @@
 #include "types.h"
 #include "basetypes.h"
 
+#if defined(USE_AVX512ICL)
+    #include <immintrin.h>
+#endif
+
 namespace Stockfish {
 
 struct SharedHistories;
