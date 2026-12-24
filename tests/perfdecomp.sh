@@ -47,7 +47,7 @@ usage() {
     cat <<'EOF'
 usage: tests/perfdecomp.sh [<base-rev>] [<head-rev>] [options]
 
-  <base-rev>    default: the merge-base with master, which IS the upstream pin
+  <base-rev>    default: the commit in tests/UPSTREAM_BASE, the upstream pin
   <head-rev>    default: HEAD
 
   --depth N     bench depth (default 8; callgrind simulates every instruction,
@@ -114,8 +114,10 @@ esac
 BASE=${POS[0]:-}
 HEAD_REV=${POS[1]:-HEAD}
 if [ -z "$BASE" ]; then
-    BASE=$(git merge-base HEAD master 2>/dev/null)
-    [ -n "$BASE" ] || { echo "perfdecomp: SKIPPED -- no merge-base with master" >&2; exit 2; }
+    BASE=$(tr -d '[:space:]' < tests/UPSTREAM_BASE)
+    git cat-file -e "$BASE^{commit}" 2>/dev/null || {
+        echo "perfdecomp: SKIPPED -- the pin ${BASE:-<empty>} is not in this clone; fetch upstream" >&2
+        exit 2; }
 fi
 BASE_SHA=$(git rev-parse --short "$BASE") || exit 2
 HEAD_SHA=$(git rev-parse --short "$HEAD_REV") || exit 2

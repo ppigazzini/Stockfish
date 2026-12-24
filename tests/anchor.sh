@@ -21,8 +21,9 @@
 # what the rule says and what AGENTS.md's own command does. This gate holds the
 # record to a shape that reader cannot misread.
 #
-# Scope is THIS BRANCH's commits, merge-base with master to HEAD. Upstream's
-# history is not ours to police and scanning it is slow.
+# Scope is THIS BRANCH's commits, merge-base with master to HEAD, the commits that
+# carry upstream's changes among them. Upstream's own history is not ours to police
+# and scanning it is slow.
 #
 # Exit codes:  0 clean   1 findings   2 skipped
 

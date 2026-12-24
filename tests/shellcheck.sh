@@ -21,11 +21,12 @@
 #
 # tests/ and scripts/ hold both upstream's scripts and this branch's. Fixing a
 # style finding in a file the branch has never touched buys nothing and costs a
-# rebase conflict forever. But "upstream file" is the wrong line, because the
+# conflict at every sync. But "upstream file" is the wrong line, because the
 # branch has already modified four of the five upstream scripts that had
 # findings -- the conflict is already being paid there, so those are in scope.
 #
-# So: a script is IN SCOPE unless it is byte-identical to the fork point. The
+# So: a script is IN SCOPE unless it is byte-identical to upstream's at the pin,
+# the commit tests/UPSTREAM_BASE names. The
 # excuse evaporates the moment the branch touches it, which is exactly when the
 # argument for excusing it stops holding. Nothing is listed by name and nothing
 # has to be maintained.
@@ -96,20 +97,15 @@ fi
 git rev-parse --git-dir >/dev/null 2>&1 \
     || { echo "shellcheck: SKIPPED -- not a git repository" >&2; exit 2; }
 
-# The fork point, tried against every ref a checkout might actually have. A CI
-# clone has no LOCAL master: `actions/checkout` leaves the branch checked out and
-# the other branches as remote-tracking refs, so `git merge-base HEAD master`
-# fails there and this gate SKIPped with exit 2 on every run -- which `docs.yml`
-# reports as a failed step and `refish.yml` asserts on besides.
-BASE=""
-for cand in master origin/master refs/remotes/origin/master upstream/master; do
-    if BASE=$(git merge-base HEAD "$cand" 2>/dev/null) && [ -n "$BASE" ]; then
-        break
-    fi
-    BASE=""
-done
+# The pin, not the merge-base with master: this branch carries upstream's commits
+# as its own, so the merge-base stays at the fork point, and a script upstream
+# changed since would read as one this branch wrote. The object has to be here --
+# a clone of the fork alone has none, and `docs.yml` fetches upstream's master
+# for it.
+BASE=$(tr -d '[:space:]' < tests/UPSTREAM_BASE)
+git cat-file -e "$BASE^{commit}" 2>/dev/null || BASE=""
 
-# NOT a skip when the fork point cannot be found. A skip proves nothing, and the
+# NOT a skip when the pin cannot be read. A skip proves nothing, and the
 # question the base answers is only "which scripts may be excused" -- so with no
 # base every script is in scope, which is the strict direction. Getting this
 # wrong permissively would hide a finding; getting it wrong strictly at worst
@@ -117,7 +113,7 @@ done
 NARROWED=1
 if [ -z "$BASE" ]; then
     NARROWED=0
-    echo "shellcheck: no merge-base with master; EVERY script is in scope" >&2
+    echo "shellcheck: the pin is not in this clone; EVERY script is in scope" >&2
 fi
 
 echo "shellcheck: $SC_HAVE (pinned), severity=$SEVERITY, base=$([ "$NARROWED" = 1 ] && git rev-parse --short "$BASE" || echo '<none, all in scope>')"
@@ -129,7 +125,7 @@ for f in tests/*.sh scripts/*.sh; do
         INSCOPE+=("$f")
         continue
     fi
-    # A file that does not EXIST at the fork point was created by this branch and
+    # A file that does not EXIST at the pin was created by this branch and
     # is in scope, full stop. Testing only for a diff gets this wrong in the
     # worst direction: `git diff BASE HEAD -- <untracked>` reports no difference
     # because the path is absent on both sides, so a NEW gate script would excuse
@@ -137,8 +133,8 @@ for f in tests/*.sh scripts/*.sh; do
     # a set that excluded itself.
     if ! git cat-file -e "$BASE:$f" 2>/dev/null; then
         INSCOPE+=("$f")
-    # Byte-identical to the fork point in both HEAD and the working tree? Then
-    # the branch has never touched it and a finding is upstream's to fix.
+    # Byte-identical to upstream's in both HEAD and the working tree? Then the
+    # branch has never edited it and a finding is upstream's to fix.
     elif git diff --quiet "$BASE" HEAD -- "$f" 2>/dev/null \
          && git diff --quiet HEAD -- "$f" 2>/dev/null; then
         EXCUSED+=("$f")
@@ -150,7 +146,7 @@ done
 echo
 echo "== scope =="
 echo "  in scope   ${#INSCOPE[@]} script(s) the branch wrote or edited"
-echo "  excused    ${#EXCUSED[@]} byte-identical to the fork point:"
+echo "  excused    ${#EXCUSED[@]} byte-identical to upstream's at the pin:"
 for f in "${EXCUSED[@]}"; do echo "      $f"; done
 
 if [ ${#INSCOPE[@]} -eq 0 ]; then

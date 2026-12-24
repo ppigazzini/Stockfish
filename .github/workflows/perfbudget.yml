@@ -45,8 +45,7 @@ jobs:
       #
       # github.event.before is the tip the branch had BEFORE the push, so the
       # push is measured whole. Two ways it is not usable, and both fall back to
-      # the fork point -- which is what perfcounters.sh and perfdecomp.sh already
-      # default to:
+      # the fork point:
       #
       #   * all zeroes, on the first push to a new branch;
       #   * not an ancestor of HEAD, after a force-push rewrote it away. It can
@@ -72,9 +71,13 @@ jobs:
       # The floor is the newest of the two boundaries, both readable from git
       # without building anything: the commit that introduced HEAD's net, and
       # the commit that introduced HEAD's `Bench:` anchor. Take whichever of the
-      # fork point and those two is newest, so the span measured is the largest
-      # one that can carry a verdict -- and so a fork whose master is current
-      # goes back to using the fork point with nothing to change here.
+      # base above and those two is newest, so the span measured is the largest
+      # one that can carry a verdict.
+      #
+      # A USABLE PUSH BASE ANSWERS TO THE SAME FLOOR. A push that carries
+      # upstream's functional commits is a fast-forward, so its base is an
+      # ancestor and still searches another tree. The commits below the floor are
+      # then measured by nobody here; each sync commit carries its own figures.
       - name: Resolve the two sides
         id: revs
         run: |
@@ -90,46 +93,48 @@ jobs:
               ''|*[!0]*) ;;
               *) base="" ;;
             esac
-            if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null \
-               || ! git merge-base --is-ancestor "$base" HEAD 2>/dev/null; then
-              fork=$(git merge-base HEAD origin/master 2>/dev/null \
-                     || git merge-base HEAD master 2>/dev/null || true)
-              # A here-string, not a pipe into `grep -m1`: grep closes the pipe
-              # on the first match, git log dies of SIGPIPE, and a shell with
-              # pipefail turns finding the anchor into a failure. The anchor
-              # gate carries the same note for the same reason -- named without
-              # its path, because docslint reads a `tests/<name>.sh` anywhere in
-              # a workflow as that workflow RUNNING the gate.
-              history=$(git log --format=%b HEAD)
-              bench=$(grep -m1 -oE '^Bench: [1-9][0-9]{5,7}$' <<< "$history" \
-                      | grep -oE '[0-9]+' || true)
-              # Both paths: the net name moved to engine/ with the zone split, so
-              # a walk reaching upstream has to name where it used to live too.
-              net=$({ git show HEAD:src/engine/evaluate.h 2>/dev/null \
-                      || git show HEAD:src/evaluate.h 2>/dev/null; } \
-                    | grep -oE 'nn-[0-9a-f]+\.nnue' | head -1 || true)
-              # `tail -1`, not `--reverse | head -1`: the oldest commit that
-              # changed the count is the last line of a newest-first walk, and
-              # tail reads the whole stream rather than closing it early.
-              netbase=''
-              [ -n "$net" ] && netbase=$(git log --format=%H -S"$net" \
-                -- src/engine/evaluate.h src/evaluate.h | tail -1)
-              benchbase=''
-              [ -n "$bench" ] && benchbase=$(git log --format=%H -E \
-                --grep="^Bench: $bench\$" | tail -1)
-              base=''
-              for c in "$fork" "$netbase" "$benchbase"; do
-                [ -n "$c" ] || continue
-                git cat-file -e "$c^{commit}" 2>/dev/null || continue
-                git merge-base --is-ancestor "$c" HEAD 2>/dev/null || continue
-                if [ -z "$base" ] || git merge-base --is-ancestor "$base" "$c"; then
-                  base=$c
-                fi
-              done
-              [ -n "$base" ] || base="HEAD~1"
-              echo "the push base was unusable; measuring against $base instead"
-              echo "  fork point $fork, net floor $netbase, bench floor $benchbase"
+            if [ -n "$base" ] && { ! git cat-file -e "$base^{commit}" 2>/dev/null \
+               || ! git merge-base --is-ancestor "$base" HEAD 2>/dev/null; }; then
+              base=""
             fi
+            push=$base
+            fork=$(git merge-base HEAD origin/master 2>/dev/null \
+                   || git merge-base HEAD master 2>/dev/null || true)
+            # A here-string, not a pipe into `grep -m1`: grep closes the pipe
+            # on the first match, git log dies of SIGPIPE, and a shell with
+            # pipefail turns finding the anchor into a failure. The anchor
+            # gate carries the same note for the same reason -- named without
+            # its path, because docslint reads a `tests/<name>.sh` anywhere in
+            # a workflow as that workflow RUNNING the gate.
+            history=$(git log --format=%b HEAD)
+            bench=$(grep -m1 -oE '^Bench: [1-9][0-9]{5,7}$' <<< "$history" \
+                    | grep -oE '[0-9]+' || true)
+            # Both paths: the net name moved to engine/ with the zone split, so
+            # a walk reaching upstream has to name where it used to live too.
+            net=$({ git show HEAD:src/engine/evaluate.h 2>/dev/null \
+                    || git show HEAD:src/evaluate.h 2>/dev/null; } \
+                  | grep -oE 'nn-[0-9a-f]+\.nnue' | head -1 || true)
+            # `tail -1`, not `--reverse | head -1`: the oldest commit that
+            # changed the count is the last line of a newest-first walk, and
+            # tail reads the whole stream rather than closing it early.
+            netbase=''
+            [ -n "$net" ] && netbase=$(git log --format=%H -S"$net" \
+              -- src/engine/evaluate.h src/evaluate.h | tail -1)
+            benchbase=''
+            [ -n "$bench" ] && benchbase=$(git log --format=%H -E \
+              --grep="^Bench: $bench\$" | tail -1)
+            base=''
+            for c in "${push:-$fork}" "$netbase" "$benchbase"; do
+              [ -n "$c" ] || continue
+              git cat-file -e "$c^{commit}" 2>/dev/null || continue
+              git merge-base --is-ancestor "$c" HEAD 2>/dev/null || continue
+              if [ -z "$base" ] || git merge-base --is-ancestor "$base" "$c"; then
+                base=$c
+              fi
+            done
+            [ -n "$base" ] || base="HEAD~1"
+            echo "measuring against $base"
+            echo "  push base ${push:-none}, fork point $fork, net floor $netbase, bench floor $benchbase"
           fi
           echo "base=$base" >> "$GITHUB_OUTPUT"
           echo "head=$head" >> "$GITHUB_OUTPUT"

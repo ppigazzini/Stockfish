@@ -146,14 +146,13 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      # The gates that scope by the fork point ask `git merge-base HEAD master`,
-      # and a checkout has no local master: they would fall back to origin/master,
-      # which on a fork is the fork's own and can lag upstream, and judge
-      # upstream's commits as this branch's -- the bench anchor among them, on
-      # bodies no rebase can reword. Upstream's master is the base the branch is
-      # rebased onto, as it is locally. Not on master itself, where the fetch
-      # would write into the branch that is checked out.
-      - name: Fetch upstream's master as the fork point
+      # The gates that ask what upstream has read its commits: shellcheck.sh the
+      # tree at the pin in tests/UPSTREAM_BASE, anchor.sh the fork point,
+      # `git merge-base HEAD master`. A checkout of the fork has neither the pin
+      # nor a local master, and origin/master is the fork's own, which can lag
+      # upstream and put upstream's commits in this branch's scope. Not on master
+      # itself, where the fetch would write into the branch that is checked out.
+      - name: Fetch upstream's master, which the pin is on
         run: |
           if [ "$(git rev-parse --abbrev-ref HEAD)" != master ]; then
               git fetch --no-tags https://github.com/official-stockfish/Stockfish.git master:master

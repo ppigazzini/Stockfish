@@ -86,7 +86,7 @@ differently at one vector width.
 Play this branch against upstream and report whether the engine **played**.
 
 ```sh
-./tests/match.sh                       # merge-base with master, against HEAD
+./tests/match.sh                       # the upstream pin, against HEAD
 ./tests/match.sh --games 200 --tc 10+0.1
 ./tests/match.sh --syzygy tests/syzygy-34man   # both engines probe
 ```
@@ -273,11 +273,11 @@ language the gates are actually written in.
 
 **Scope is by authorship, not by directory, and the rule maintains itself.** `tests/` and
 `scripts/` hold upstream's scripts as well as this branch's, and fixing a style finding in a
-file the branch has never touched buys nothing and costs a rebase conflict forever. But
+file the branch has never touched buys nothing and costs a conflict at every sync. But
 "upstream file" is the wrong line: the branch edits upstream scripts too, `tests/signature.sh`
 among them, so the conflict is already being paid there. So a script is in scope
-unless it is **byte-identical to the fork point** -- and a script absent from the fork point is
-in scope by definition, because the branch created it. The excuse evaporates the moment the
+unless it is **byte-identical to upstream's at the pin** -- and a script the pin's tree does not
+hold is in scope by definition, because the branch created it. The excuse evaporates the moment the
 branch touches the file, nothing is listed by name, and nothing has to be maintained.
 
 Findings in the excused set are **reported and not gated**. A real defect there belongs in the
@@ -298,15 +298,72 @@ rather than before a continuation line. Two file-scoped directives exist, both w
 property is genuinely file-wide: every SC2016 in `negative_control.sh` is a mutation anchor
 quoted verbatim, and every one in `devcite.sh` is a regex matching literal backticks.
 
-It judges scope against the fork point, so `docs.yml` checks out full history for it and fetches
-upstream's master into a local `master` first: without that, the fork point is the fork's own
-`origin/master`, which can lag upstream and put upstream's commits in scope. With no merge-base
-it puts **every** script in scope, which is the strict direction and says which case it is in. The pre-commit hook maps its exit 2 back to 0 and prints SKIP, so a commit on a box
+It judges scope against the pin in `tests/UPSTREAM_BASE`, so `docs.yml` fetches upstream's
+master first: the fork's own clone need not hold that commit. Without it the gate puts
+**every** script in scope, which is the strict direction and says which case it is in. The pre-commit hook maps its exit 2 back to 0 and prints SKIP, so a commit on a box
 with no pinned shellcheck passes the hook having linted nothing; `docs.yml` is the lane that
 cannot do that, because it installs the pin first.
 
 **What it cannot see**: whether a gate checks the thing it claims to. `negative_control.sh` is
 what proves a gate can fail, and a script can be shellcheck-clean and assert nothing.
+
+## Following upstream
+
+This branch takes upstream's commits one at a time, in upstream's order, each as one commit of
+its own, and [`tests/UPSTREAM_BASE`](../tests/UPSTREAM_BASE) names the newest one carried. It is
+never rebased: a rebase replays every commit of the branch over each upstream change, so one
+upstream edit conflicts once per commit that touched its lines, and every commit comes out with a
+new SHA and a tree nobody has built.
+
+```sh
+git fetch upstream
+git log --reverse --oneline "$(cat tests/UPSTREAM_BASE)..upstream/master"   # the worklist
+git cherry-pick --no-commit -X find-renames=15% <sha>                       # one of them
+git rev-parse <sha> > tests/UPSTREAM_BASE                                   # in the same commit
+```
+
+The rename threshold is what carries a change to upstream's flat `search.cpp` into
+`src/engine/search.cpp`: at git's default a file this branch split reads as deleted, and upstream's
+version comes back beside it at the old path. Read `git status` for a path under `src/` that is in no zone before resolving
+anything.
+
+**One upstream commit per commit, checked against upstream's own `Bench:`.** The range gives a
+checkpoint wherever upstream declares one, so a wrong resolution is found at the commit that made
+it. A sync checked only at its end has one place to be wrong and nothing to bisect.
+
+**An engine change is measured before it lands**, against its parent, on both compilers and in
+both build modes ([performance.md](performance.md)):
+
+```sh
+for comp in gcc clang; do
+  ./tests/perfbudget.sh --comp "$comp" HEAD worktree
+  ./tests/perfbudget.sh --comp "$comp" --pgo HEAD worktree
+done
+```
+
+Where upstream's shape retires more than this branch's, keep this branch's and record both
+figures: a refusal without them is derived again at the next sync. A change at the AVX-512 tiers
+goes to `perfcounters.sh`, since callgrind runs none of them. A functional commit is VOID on every
+cost axis, and what it carries instead is upstream's own test.
+
+**A commit with no counterpart is a result.** It lands as a commit that moves the pin and says why
+nothing else moved; a reader who cannot tell "carried" from "did not apply" does the analysis
+again.
+
+**Two breaks arrive with no conflict**, because the lines they touch are only this branch's: a
+name upstream removed that a `#ifndef NDEBUG` block here reads, and one that a harness under
+`tests/` calls. Build both at each commit that removes a declaration:
+
+```sh
+make -C src -j build ARCH=x86-64-sse41-popcnt debug=yes optimize=no
+for f in enginelink_main seams_main fuzz_search perf_counters; do
+  g++ -std=c++17 -fsyntax-only -DUSE_POPCNT -DIS_64BIT -Isrc "tests/$f.cpp"
+done
+```
+
+After the last one, measure the branch against upstream at the new pin,
+`./tests/perfbudget.sh "$(cat tests/UPSTREAM_BASE)" HEAD`, in the same four cells: no per-commit
+figure adds up to that one.
 
 ## Fuzzing
 

@@ -658,7 +658,7 @@ row shellcheck static
 if selected shellcheck; then
     echo "negative-control: shellcheck  -- an unquoted expansion in an in-scope script"
     # A NEW script, which is also the row's second job: the gate's scope rule
-    # says a file absent from the fork point is in scope, and this row is what
+    # says a file absent from the pin's tree is in scope, and this row is what
     # proves it. The first version of shellcheck.sh got that backwards --
     # `git diff BASE HEAD -- <untracked>` reports no difference because the path
     # is on neither side, so the gate excused itself and reported clean over a

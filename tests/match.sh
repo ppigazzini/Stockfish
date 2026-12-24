@@ -61,7 +61,7 @@ usage() {
     cat <<'EOF'
 usage: tests/match.sh [<base-rev>] [<head-rev>] [options]
 
-  <base-rev>       default: the merge-base with master, which IS the upstream pin
+  <base-rev>       default: the commit in tests/UPSTREAM_BASE, the upstream pin
   <head-rev>       default: HEAD
 
   --games N        total games, rounded up to an even number (default 100)
@@ -110,8 +110,10 @@ command -v make >/dev/null || { echo "match: SKIPPED -- no make" >&2; exit 2; }
 BASE=${POS[0]:-}
 HEAD_REV=${POS[1]:-HEAD}
 if [ -z "$BASE" ]; then
-    BASE=$(git merge-base HEAD master 2>/dev/null)
-    [ -n "$BASE" ] || { echo "match: SKIPPED -- no merge-base with master" >&2; exit 2; }
+    BASE=$(tr -d '[:space:]' < tests/UPSTREAM_BASE)
+    git cat-file -e "$BASE^{commit}" 2>/dev/null || {
+        echo "match: SKIPPED -- the pin ${BASE:-<empty>} is not in this clone; fetch upstream" >&2
+        exit 2; }
 fi
 BASE_SHA=$(git rev-parse --short "$BASE") || exit 2
 HEAD_SHA=$(git rev-parse --short "$HEAD_REV") || exit 2

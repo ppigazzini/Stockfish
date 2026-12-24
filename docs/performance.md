@@ -519,7 +519,7 @@ control per path.**
 What the hardware actually did, base against head, at every architecture tier in `--tiers`.
 
 ```sh
-./tests/perfcounters.sh                      # merge-base with master, against HEAD
+./tests/perfcounters.sh                      # the upstream pin, against HEAD
 ./tests/perfcounters.sh --rounds 7 --comp clang
 ./tests/perfcounters.sh --tiers "x86-64-avx2" --pgo
 ./tests/perfcounters.sh --syzygy resources/syzygy-5man --fens tests/tbprobe5.fens
@@ -630,7 +630,7 @@ zero, because a clamped zero reports noise as a measurement.
 Paired A/B in the regime a LONG clock reaches: a warm game, at depth.
 
 ```sh
-base=$(git merge-base HEAD master)                    # the fork point: the same tree as HEAD
+base=$(cat tests/UPSTREAM_BASE)                       # the upstream pin: the same tree as HEAD
 ./tests/ltcab.sh --depths 18,20,22 --plies 100 --rounds 5 "$base" HEAD
 ./tests/ltcab.sh --comp clang --pgo --arch x86-64-avx512icl --depths 20 "$base" HEAD
 ./tests/ltcab.sh --cold --depths 20 "$base" HEAD      # the state-value control
@@ -970,7 +970,7 @@ component is bounded by that component's share, and the share is one command awa
 Where the cost is, per component, deterministically.
 
 ```sh
-./tests/perfdecomp.sh                       # merge-base with master, against HEAD
+./tests/perfdecomp.sh                       # the upstream pin, against HEAD
 ./tests/perfdecomp.sh --depth 8 --comp clang
 ./tests/perfdecomp.sh --syzygy tests/syzygy-34man   # reaches the tablebase reader
 ./tests/perfdecomp.sh --syzygy resources/syzygy-5man --fens tests/tbprobe5.fens
@@ -1067,7 +1067,7 @@ Upstream's commit is the base of every comparison with upstream, here and in the
 built once and measured once.
 
 ```sh
-tests/upstream_oracle.sh                                  # clang, at the merge-base with master
+tests/upstream_oracle.sh                                  # clang, at tests/UPSTREAM_BASE
 ORACLE_COMP=gcc ORACLE_ARCH=x86-64-avx2 tests/upstream_oracle.sh
 tests/oracle_profile.sh "$(tests/upstream_oracle.sh)" 16 1 8
 tests/oracle_counters.py --comp gcc refish=src/stockfish fcfish=<gcc build>

@@ -274,29 +274,30 @@ two-worker search the inline default cannot run.
 
 ## What this branch is measured against
 
-`master` tracks `upstream/master` and carries no work of its own. That makes it the pin, and
-the pin needs no file:
+[`tests/UPSTREAM_BASE`](../tests/UPSTREAM_BASE) names the newest upstream commit this tree
+carries, and that commit is the pin:
 
 ```sh
-git merge-base HEAD master        # the upstream commit this branch forked from
-git rev-parse master              # what master currently is
-git log master -1 --format='%h %ad %s' --date=short
+git log -1 --format='%h %ad %s' --date=short "$(cat tests/UPSTREAM_BASE)"
+git log --oneline "$(cat tests/UPSTREAM_BASE)..upstream/master"      # what is not carried yet
 ```
 
-**A recorded SHA would drift; a merge-base cannot.** For that reason `tests/perfcounters.sh`,
-`tests/perfdecomp.sh` and `tests/match.sh` all default their base to the merge-base above, so a
-measurement always names the commit it was actually taken against rather than one someone last
-wrote down.
+**`git merge-base HEAD master` is the fork point, not the pin.** Upstream's commits land here one
+at a time as commits of this branch ([tooling-ci.md](tooling-ci.md)), so the merge-base stays where
+the branch began while the tree moves on, and a measurement against it compares two different
+searches. `tests/perfcounters.sh`, `tests/perfdecomp.sh`, `tests/match.sh` and
+`tests/upstream_oracle.sh` all default to the pin.
 
 Two things follow, and both are checkable rather than asserted:
 
-- **The bench signature must agree.** This branch is refactoring work, so `bench` on `master`
+- **The bench signature must agree.** This branch is refactoring work, so `bench` at the pin
   and `bench` here print the same node total. When they stop agreeing, either a functional
-  change landed here or upstream moved -- and every performance comparison between the two is
-  VOID until it is resolved, which is what `tests/perfcounters.sh` and `tests/perfbudget.sh`
-  both refuse on.
-- **`master` moving is a fact, not a problem.** Rebasing onto a newer upstream changes the
-  merge-base and therefore the comparison; the number is re-taken, not adjusted.
+  change landed here or the pin names a commit the tree does not carry -- and every performance
+  comparison between the two is VOID until it is resolved, which is what
+  `tests/perfcounters.sh` and `tests/perfbudget.sh` both refuse on.
+- **`master` moving changes nothing here.** The pin moves only in the commit that carries the
+  upstream change, and a figure against upstream names the pin it was taken at: at a new one the
+  number is re-taken, not adjusted.
 
 ## The seams
 

@@ -55,7 +55,7 @@ usage() {
     cat <<'EOF'
 usage: tests/perfcounters.sh [<base-rev>] [<head-rev>] [options]
 
-  <base-rev>    default: the merge-base with master, which IS the upstream pin
+  <base-rev>    default: the commit in tests/UPSTREAM_BASE, the upstream pin
   <head-rev>    default: HEAD
 
   --rounds N    interleaved paired rounds per tier (default 5)
@@ -77,9 +77,9 @@ usage: tests/perfcounters.sh [<base-rev>] [<head-rev>] [options]
                 no table at all, and both run clean while measuring something
                 other than what the report says.
 
-The default base needs no pin file. `master` tracks upstream/master, so
-`git merge-base HEAD master` is the upstream commit this branch actually forked
-from, and it stays true when master moves. A recorded SHA does not.
+The default base is the pin, not `git merge-base HEAD master`: this branch
+carries upstream's commits as its own, so the merge-base stays at the fork point
+while the tree moves on, and the two sides would search different trees.
 EOF
 }
 
@@ -120,8 +120,10 @@ command -v python3 >/dev/null || { echo "perfcounters: SKIPPED -- no python3" >&
 BASE=${POS[0]:-}
 HEAD_REV=${POS[1]:-HEAD}
 if [ -z "$BASE" ]; then
-    BASE=$(git merge-base HEAD master 2>/dev/null)
-    [ -n "$BASE" ] || { echo "perfcounters: SKIPPED -- no merge-base with master" >&2; exit 2; }
+    BASE=$(tr -d '[:space:]' < tests/UPSTREAM_BASE)
+    git cat-file -e "$BASE^{commit}" 2>/dev/null || {
+        echo "perfcounters: SKIPPED -- the pin ${BASE:-<empty>} is not in this clone; fetch upstream" >&2
+        exit 2; }
 fi
 
 BASE_SHA=$(git rev-parse --short "$BASE" 2>/dev/null) || {

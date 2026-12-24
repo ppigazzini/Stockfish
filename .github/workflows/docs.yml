@@ -25,14 +25,13 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # The gates that scope by the fork point ask `git merge-base HEAD master`,
-      # and a checkout has no local master: they would fall back to origin/master,
-      # which on a fork is the fork's own and can lag upstream, and judge
-      # upstream's commits as this branch's -- the bench anchor among them, on
-      # bodies no rebase can reword. Upstream's master is the base the branch is
-      # rebased onto, as it is locally. Not on master itself, where the fetch
-      # would write into the branch that is checked out.
-      - name: Fetch upstream's master as the fork point
+      # The gates that ask what upstream has read its commits: shellcheck.sh the
+      # tree at the pin in tests/UPSTREAM_BASE, anchor.sh the fork point,
+      # `git merge-base HEAD master`. A checkout of the fork has neither the pin
+      # nor a local master, and origin/master is the fork's own, which can lag
+      # upstream and put upstream's commits in this branch's scope. Not on master
+      # itself, where the fetch would write into the branch that is checked out.
+      - name: Fetch upstream's master, which the pin is on
         run: |
           if [ "$(git rev-parse --abbrev-ref HEAD)" != master ]; then
               git fetch --no-tags https://github.com/official-stockfish/Stockfish.git master:master
@@ -66,9 +65,9 @@ jobs:
             | tar -xJ -C resources/shellcheck --strip-components=1 "shellcheck-v$v/shellcheck"
           resources/shellcheck/shellcheck --version
 
-      # Judges scope against the fork point, which is why the checkout above
-      # fetches full history: a shallow clone has none, and the gate then puts
-      # every script in scope rather than skipping.
+      # Judges scope against upstream's tree at the pin, which the fetch above
+      # brings: without that commit the gate puts every script in scope rather
+      # than skipping.
       - name: Shell lint
         run: ./tests/shellcheck.sh
 

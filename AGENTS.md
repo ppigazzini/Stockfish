@@ -103,11 +103,11 @@ cost. These seven do, and they are not interchangeable.
 ../tests/ltcab.sh        <base-rev> [<head-rev>]  # a WARM game, at a long clock's depth
 ```
 
-`perfcounters.sh` and `perfdecomp.sh` default their base to `git merge-base HEAD master`, which
-is the upstream commit this branch forked from; the other five require it. Keep local `master`
-at `upstream/master` and never commit on it: there is no pin file to drift, so a commit of your
-own on `master` silently moves the baseline those two gates measure against, and every earlier
-number stops being comparable. That base is built once, shared with the ports, and kept in
+`perfcounters.sh` and `perfdecomp.sh` default their base to the commit in `tests/UPSTREAM_BASE`,
+the newest upstream commit this tree carries; the other five require one. `git merge-base HEAD
+master` is not that commit: it is the fork point, and it searches another tree. Keep local
+`master` at `upstream/master` and never commit on it: the two gates take the shared build of the
+base only for a commit on it. That base is built once, shared with the ports, and kept in
 `../.upstream-oracle` by `tests/upstream_oracle.sh`; a `--pgo` base is not.
 
 **Measure with gcc AND clang, and let PGO decide.** One compiler cannot distinguish a change
@@ -189,6 +189,25 @@ it as a pass.
 | **A type is free while a value is CARRIED** -- produced, stored, passed, indexed with -- and can cost when many are LIVE AT ONCE in one large function, because that is a register-allocation problem. Type an index space whose swap would not fault; do not type a quantity that is computed with. `using Depth = int` is correct and deliberate. | `docs/type-design.md` |
 | **The bench is a fixed position list.** A divergence off those positions is invisible to the anchor, and perft cannot see a key that desyncs and resyncs. | neither gate is a faithfulness proof |
 
+## Following upstream
+
+**Never rebase this branch, and never merge into it.** Take upstream's commits one at a time, in
+upstream's order, each as one commit here that also moves `tests/UPSTREAM_BASE` to it:
+
+```sh
+git fetch upstream && git log --reverse --oneline "$(cat tests/UPSTREAM_BASE)..upstream/master"
+git cherry-pick --no-commit -X find-renames=15% <sha>
+```
+
+- **The subject is `sync(scope): <what it does> (<sha>)`** and the author is upstream's.
+- **Check the bench at every commit.** One whose upstream carries a `Bench:` must reach that
+  number and carry the footer; any other must leave the anchor where it was.
+- **Measure an engine change before it lands**, on both compilers and in both build modes. Refuse
+  the part that costs, keep this branch's code there, and put the figures in the body.
+- **A commit with nothing to carry still lands**, moving the pin alone and saying why.
+
+[docs/tooling-ci.md](docs/tooling-ci.md) carries the procedure and what no conflict shows.
+
 ## Fleets and subagents
 
 Multi-agent perf and refactor fleets are a standing pattern here, and each rule below names
@@ -240,6 +259,7 @@ fix: repair the -Werror errors and the stale WASM path
 |---|---|
 | `feat` | a capability the engine or a host did not have |
 | `fix` | a defect a user or a host can hit |
+| `sync` | one upstream commit, carried or refused; moves `tests/UPSTREAM_BASE` |
 | `perf` | a change whose claim is speed -- carries its measurement |
 | `refactor` | behaviour-preserving structure: a zone move, a seam, a header split |
 | `test` | anything under `tests/`, including a new gate |
