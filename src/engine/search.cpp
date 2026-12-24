@@ -493,12 +493,10 @@ Search::Worker* Search::best_worker(const std::vector<Search::Worker*>& workers)
         const auto newWorkerMoveVote  = votes[newWorkerMove.pv[0]];
 
         // Aborted (d1) searches may lead to inexact win (or loss) scores.
-        const bool bestWorkerDecisive = bestWorkerMove.score != -VALUE_INFINITE
-                                     && is_decisive(bestWorkerMove.score)
-                                     && !bestWorkerMove.is_inexact();
-        const bool newWorkerDecisive = newWorkerMove.score != -VALUE_INFINITE
-                                    && is_decisive(newWorkerMove.score)
-                                    && !newWorkerMove.is_inexact();
+        const bool bestWorkerDecisive =
+          is_decisive(bestWorkerMove.score) && !bestWorkerMove.is_inexact();
+        const bool newWorkerDecisive =
+          is_decisive(newWorkerMove.score) && !newWorkerMove.is_inexact();
 
         if (bestWorkerDecisive)
         {
@@ -512,7 +510,7 @@ Search::Worker* Search::best_worker(const std::vector<Search::Worker*>& workers)
             }
         }
         else if (newWorkerDecisive
-                 || (!is_loss(newWorkerMove.score)
+                 || (newWorkerMove.score != -VALUE_INFINITE && !is_loss(newWorkerMove.score)
                      && (newWorkerMoveVote > bestWorkerMoveVote
                          || (newWorkerMoveVote == bestWorkerMoveVote
                              && newWorkerMove.pv.size() > bestWorkerMove.pv.size()))))
@@ -781,8 +779,7 @@ bool Search::Worker::iterative_deepening() {
                 break;
         }
 
-        const bool forgottenMate = lastBestMoveScore != -VALUE_INFINITE
-                                && is_mate_or_mated(lastBestMoveScore)
+        const bool forgottenMate = is_mate_or_mated(lastBestMoveScore)
                                 && (std::abs(rootMoves[0].score) < std::abs(lastBestMoveScore)
                                     || rootMoves[0].is_inexact());
 
@@ -928,8 +925,7 @@ bool Search::Worker::iterative_deepening() {
             // Make sure we do not show an exact and too short mated-in score
             if (rm.score == -VALUE_INFINITE)
             {
-                if (rm.previousScore != -VALUE_INFINITE && is_loss(rm.previousScore)
-                    && rm.previousScore < bestScore)
+                if (is_loss(rm.previousScore) && rm.previousScore < bestScore)
                 {
                     rm.score = rm.uciScore = rm.previousScore;
                     rm.pv                  = rm.previousPV;
@@ -1308,7 +1304,7 @@ Value Search::Worker::search(
             if (pos.rule50_count() < 96)
             {
                 if (depth >= 7 && ttData.move && pos.legal(ttData.move)
-                    && !is_decisive(ttData.value))
+                    && is_undecided(ttData.value))
                 {
                     pos.do_move(ttData.move);
                     Key nextPosKey                             = pos.key();
@@ -1402,7 +1398,7 @@ Value Search::Worker::search(
     // Step 9. Futility pruning: child node
     // The depth condition is important for mate finding. It should NOT be tuned.
     if (!ss->ttPv && depth < (seekMate ? 6 : 19) && eval >= beta && (!ttData.move || ttCapture)
-        && !is_loss(beta) && !is_win(eval))
+        && beta > VALUE_TB_LOSS_IN_MAX_PLY && !is_win(eval))
     {
         Value futilityMult = std::min(45 + depth * 4, 87);
         futilityMult -= 20 * !ss->ttHit;
@@ -1485,7 +1481,7 @@ Value Search::Worker::search(
     // If we have a good enough capture (or queen promotion) and a reduced search
     // returns a value much above beta, we can (almost) safely prune the previous move.
     probCutBeta = beta + 242 - 66 * improving;
-    if (depth >= 3 && !is_decisive(beta) && !(is_valid(ttData.value) && ttData.value < probCutBeta))
+    if (depth >= 3 && is_undecided(beta) && !(is_valid(ttData.value) && ttData.value < probCutBeta))
     {
         assert(probCutBeta < VALUE_INFINITE && probCutBeta > beta);
 
@@ -1518,7 +1514,7 @@ Value Search::Worker::search(
                 ttWriter.write(posKey, value_to_tt(value, ss->ply), ss->ttPv, BOUND_LOWER,
                                probCutDepth + 1, move, unadjustedStaticEval, tt.generation());
 
-                if (!is_decisive(value))
+                if (is_undecided(value))
                     return value - (probCutBeta - beta);
             }
         }
@@ -1529,7 +1525,7 @@ moves_loop:  // When in check, search starts here
     // Step 13. A small ProbCut idea
     probCutBeta = beta + 404;
     if ((ttData.bound & BOUND_LOWER) && ttData.depth >= depth - 4 && ttData.value >= probCutBeta
-        && !is_decisive(beta) && is_valid(ttData.value) && !is_decisive(ttData.value) && !seekMate)
+        && is_undecided(beta) && is_valid(ttData.value) && is_undecided(ttData.value) && !seekMate)
         return probCutBeta;
 
     const PieceToHistory* contHist[] = {
@@ -1594,7 +1590,7 @@ moves_loop:  // When in check, search starts here
 
         // Step 15. Pruning at shallow depths.
         // Depth conditions are important for mate finding.
-        if (!rootNode && pos.non_pawn_material(us) && !is_loss(bestValue))
+        if (!rootNode && pos.non_pawn_material(us) && bestValue > VALUE_TB_LOSS_IN_MAX_PLY)
         {
             // Skip quiet moves if movecount exceeds our threshold.
             //
@@ -1689,7 +1685,7 @@ moves_loop:  // When in check, search starts here
         // (*Scaler) Generally, higher singularBeta (i.e closer to ttValue)
         // and lower extension margins scale well.
         if (!rootNode && move == ttData.move && !excludedMove && depth >= 6 + ss->ttPv
-            && is_valid(ttData.value) && !is_decisive(ttData.value) && (ttData.bound & BOUND_LOWER)
+            && is_valid(ttData.value) && is_undecided(ttData.value) && (ttData.bound & BOUND_LOWER)
             && ttData.depth >= depth - 3 && !is_shuffling(move, ss, pos) && !seekMate)
         {
             Value singularBeta =
@@ -1721,7 +1717,7 @@ moves_loop:  // When in check, search starts here
             // over the original beta, we assume this expected cut-node is not
             // singular (multiple moves fail high), and we can prune the whole
             // subtree by returning a softbound.
-            else if (value >= beta && !is_decisive(value))
+            else if (value >= beta && is_undecided(value))
             {
                 ttMoveHistory << -396 - 102 * depth;
 
@@ -1800,7 +1796,7 @@ moves_loop:  // When in check, search starts here
             // Decrease/increase reduction for moves with a good/bad history
             r -= ss->statScore * 429 / 4096;
 
-            if (!capture && !is_decisive(alpha))
+            if (!capture && is_undecided(alpha))
                 r += 3 * std::clamp(alpha - eval, -64, 96);
 
             // Scale up reductions for expected ALL nodes
@@ -1870,7 +1866,7 @@ moves_loop:  // When in check, search starts here
             // mate finding and retrograde analysis.
             if (rootNode
                 || (move == ttData.move
-                    && ((is_valid(ttData.value) && is_decisive(ttData.value) && ttData.depth > 0)
+                    && ((is_valid(ttData.value) && !is_undecided(ttData.value) && ttData.depth > 0)
                         || ttData.depth > 1)))
                 newDepth = std::max(newDepth, 1);
 
@@ -1946,7 +1942,7 @@ moves_loop:  // When in check, search starts here
                 if (value < beta)
                 {
                     // Reduce other moves if we have found at least one score improvement
-                    if (depth > 3 && depth < 12 && !is_decisive(value))
+                    if (depth > 3 && depth < 12 && is_undecided(value))
                     {
                         depth -= 3;
                         quietMoveCountLimit = (3 + depth * depth) >> !improving;
@@ -1975,7 +1971,7 @@ moves_loop:  // When in check, search starts here
     assert(moveCount || !ss->inCheck || excludedMove || !MoveList<ALL>(pos).size());
 
     // Adjust best value for fail high cases
-    if (bestValue >= beta && !is_decisive(bestValue) && !is_decisive(alpha))
+    if (bestValue >= beta && is_undecided(bestValue) && is_undecided(alpha))
     {
         const int weighted = bestValue * depth + beta;
         bestValue          = int((i64(weighted) * avgScale[depth]) >> 36) + (weighted < 0);
@@ -2152,7 +2148,7 @@ Value Search::Worker::qsearch(Position& pos, Stack* ss, Value alpha, Value beta)
               to_corrected_static_eval(unadjustedStaticEval, correctionValue);
 
             // ttValue can be used as a better position evaluation
-            if (is_valid(ttData.value) && !is_decisive(ttData.value)
+            if (is_valid(ttData.value) && is_undecided(ttData.value)
                 && covers(ttData.bound, ttData.value > bestValue))
                 bestValue = ttData.value;
         }
@@ -2203,10 +2199,10 @@ Value Search::Worker::qsearch(Position& pos, Stack* ss, Value alpha, Value beta)
         moveCount++;
 
         // Step 6. Pruning
-        if (!is_loss(bestValue))
+        if (bestValue > VALUE_TB_LOSS_IN_MAX_PLY)
         {
             // Futility pruning and moveCount pruning
-            if (!givesCheck && move.to_sq() != prevSq && !is_loss(futilityBase))
+            if (!givesCheck && move.to_sq() != prevSq && futilityBase > VALUE_TB_LOSS_IN_MAX_PLY)
             {
                 if (moveCount > 2)
                     continue;
@@ -2286,7 +2282,7 @@ Value Search::Worker::qsearch(Position& pos, Stack* ss, Value alpha, Value beta)
             bestValue = VALUE_DRAW;
     }
 
-    if (!is_decisive(bestValue) && bestValue > beta)
+    if (is_undecided(bestValue) && bestValue > beta)
         bestValue = (482 * bestValue + 542 * beta) / 1024;
 
     // Step 10. Save gathered info in transposition table. The static evaluation
@@ -2326,7 +2322,7 @@ namespace {
 // Adjusts a mate or TB score from "plies to mate from the root" to
 // "plies to mate from the current position". Standard scores are unchanged.
 // The function is called before storing a value in the transposition table.
-Value value_to_tt(Value v, int ply) { return is_win(v) ? v + ply : is_loss(v) ? v - ply : v; }
+Value value_to_tt(Value v, int ply) { return is_undecided(v) ? v : v > 0 ? v + ply : v - ply; }
 
 
 // Inverse of value_to_tt(): it adjusts a mate or TB score from the transposition
@@ -2354,7 +2350,7 @@ Value value_from_tt(Value v, int ply, int r50c) {
     }
 
     // Handle TB loss or worse
-    if (is_loss(v))
+    if (v <= VALUE_TB_LOSS_IN_MAX_PLY)
     {
         // Downgrade a potentially false mate score
         if (is_mated(v) && VALUE_MATE + v > 100 - r50c)
