@@ -50,10 +50,10 @@ jobs:
           key: gcc16-debs-ubuntu-22.04-${{ runner.arch }}-v1
 
       - name: Download SDE package
-        uses: petarpetrovt/setup-sde@v6.0
+        uses: petarpetrovt/setup-sde@v7.0
         with:
           environmentVariableName: SDE_DIR
-          sdeVersion: 9.58.0
+          sdeVersion: 10.13.1
 
       - name: Build universal binary
         run: make -j$(nproc) -C src ARCH=x86-64-universal profile-build RUN_PREFIX="$SDE_DIR/sde -future --"
@@ -120,10 +120,10 @@ jobs:
           test "$(g++ -dumpversion | cut -d. -f1)" -ge 16
 
       - name: Download SDE package
-        uses: petarpetrovt/setup-sde@v6.0
+        uses: petarpetrovt/setup-sde@v7.0
         with:
           environmentVariableName: SDE_DIR
-          sdeVersion: 9.58.0
+          sdeVersion: 10.13.1
 
       - name: Build universal binary
         run: |
