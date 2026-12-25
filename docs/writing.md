@@ -372,8 +372,8 @@ rots.
 `[Bb]ench[ :]+[0-9]{6,8}`, matches a run of spaces between the word and the number. So an
 **evidence row** inside a body -- `  bench      2829394`, a gate result quoted in a commit
 message -- is indistinguishable from a footer to anything scanning line by line. A lane that
-reads one gets a value that was true when written and goes stale at the next rebase, and every
-architecture job then fails against it while the engine benches correctly throughout.
+reads one gets a value that was true when written and goes stale at the next functional commit,
+and every architecture job then fails against it while the engine benches correctly throughout.
 
 So **anchor the regex to the whole line**: `^Bench: <n>$`, which no prose mention and no gate
 row can satisfy. An unanchored `Bench: *[0-9]+` is not the safer-looking half of that choice --
@@ -406,7 +406,7 @@ saw -- there is no depth at which it refuses.
 misses the shape that costs most -- a value quoted inside a sentence, or padded into a table
 column beside a `|` -- and those are the ones an unanchored reader reaches first. Write
 `<bench_value>` where a body must name the anchor at all: it says the same to a reader, it
-survives a rebase, and no regex can take it for a number.
+stays true when the anchor moves, and no regex can take it for a number.
 
 `tests/anchor.baseline` carries the bodies that predate the check, with the reason. It expires in
 both directions and currently ships EMPTY, which is the state to keep it in: rewording an

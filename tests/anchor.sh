@@ -67,7 +67,8 @@ echo "  $REF"
 # rather than an error, which is what makes them worse than a bare line.
 #
 # Reword rather than baseline. `<bench_value>` in place of the digits says the
-# same thing to a human, survives a rebase, and can never be read as a value.
+# same thing to a human, stays true when the anchor moves, and can never be read as a
+# value.
 # `master` is a local branch here, kept at upstream's, and the two CI jobs that
 # run this fetch upstream's master into one. A checkout without it falls back to
 # the remote-tracking ref -- on a fork, the fork's own master, which can lag
