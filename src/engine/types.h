@@ -348,10 +348,12 @@ struct DirtyPiece {
 
 // Keep track of what threats change on the board (used by NNUE)
 struct DirtyThreat {
-    static constexpr int PcSqOffset         = 0;
-    static constexpr int ThreatenedSqOffset = 8;
+    // The low 15 bits are type_of(pc) * 4096 + pc_sq * 64 + threatened_sq, the position of
+    // the pair in the attack-index table of full_threats.cpp. The color of pc is bit 15.
+    static constexpr int ThreatenedSqOffset = 0;
+    static constexpr int PcSqOffset         = 6;
+    static constexpr int PcOffset           = 12;
     static constexpr int ThreatenedPcOffset = 16;
-    static constexpr int PcOffset           = 20;
 
     DirtyThreat() { /* don't initialize data */ }
     explicit DirtyThreat(u32 raw) :
@@ -362,8 +364,8 @@ struct DirtyThreat {
 
     Piece  pc() const { return static_cast<Piece>(data >> PcOffset & 0xf); }
     Piece  threatened_pc() const { return static_cast<Piece>(data >> ThreatenedPcOffset & 0xf); }
-    Square threatened_sq() const { return static_cast<Square>(data >> ThreatenedSqOffset & 0xff); }
-    Square pc_sq() const { return static_cast<Square>(data >> PcSqOffset & 0xff); }
+    Square threatened_sq() const { return static_cast<Square>(data >> ThreatenedSqOffset & 0x3f); }
+    Square pc_sq() const { return static_cast<Square>(data >> PcSqOffset & 0x3f); }
     bool   add() const { return data >> 31; }
     u32    raw() const { return data; }
 
