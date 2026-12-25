@@ -25,7 +25,6 @@
 // the file.
 #include <algorithm>  // IWYU pragma: keep
 #include <cassert>
-#include <cstdint>  // IWYU pragma: keep
 
 #include "../../bitboard.h"
 #include "../../position.h"
@@ -65,7 +64,7 @@ static constexpr IndexType pp_idx(IndexType a, IndexType b) {
 }
 #endif
 
-template<usize N>
+template<bool Prefetch, usize N>
 static void append_indices_impl(Color perspective,
                                 const Square (&ksq)[N],
                                 Bitboard updated,
@@ -132,10 +131,8 @@ static void append_indices_impl(Color perspective,
                 const IndexType bId   = make_pawn_id(Color(pairedColor ^ perspective ^ i),
                                                      Square(u8(to) ^ orientation[i]));
                 const IndexType index = pp_idx(aId[i], bId);
-                if (prefetchBase)
-                    prefetch<PrefetchRw::READ, PrefetchLoc::LOW>(
-                      reinterpret_cast<const void*>(reinterpret_cast<uintptr_t>(prefetchBase)
-                                                    + uintptr_t(index) * prefetchStride));
+                if constexpr (Prefetch)
+                    prefetch_row(prefetchBase, index, prefetchStride);
                 out[i]->push_back(index);
             }
         };
@@ -164,19 +161,19 @@ static void append_changed_indices_impl(Color perspective,
     if (whiteBefore == whiteAfter && blackBefore == blackAfter)
         return;
 
-    append_indices_impl<N>(perspective, ksq,
-                           (whiteAfter & ~whiteBefore) | (blackAfter & ~blackBefore), whiteAfter,
-                           blackAfter, added, prefetchBase, prefetchStride);
-    append_indices_impl<N>(perspective, ksq,
-                           (whiteBefore & ~whiteAfter) | (blackBefore & ~blackAfter), whiteBefore,
-                           blackBefore, removed, prefetchBase, prefetchStride);
+    append_indices_impl<true>(perspective, ksq,
+                              (whiteAfter & ~whiteBefore) | (blackAfter & ~blackBefore), whiteAfter,
+                              blackAfter, added, prefetchBase, prefetchStride);
+    append_indices_impl<false>(perspective, ksq,
+                               (whiteBefore & ~whiteAfter) | (blackBefore & ~blackAfter),
+                               whiteBefore, blackBefore, removed, prefetchBase, prefetchStride);
 }
 
 void PP_3Wide::append_active_indices(Color perspective, const Position& pos, IndexList& active) {
     const Bitboard white = pos.pieces(WHITE, PAWN);
     const Bitboard black = pos.pieces(BLACK, PAWN);
-    append_indices_impl<1>(perspective, {pos.square<KING>(perspective)}, white | black, white,
-                           black, {&active}, nullptr, 0);
+    append_indices_impl<false, 1>(perspective, {pos.square<KING>(perspective)}, white | black,
+                                  white, black, {&active}, nullptr, 0);
 }
 
 void PP_3Wide::append_changed_indices(Color                   perspective,

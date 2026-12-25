@@ -21,7 +21,6 @@
 #include "full_threats.h"
 
 #include <array>
-#include <cstdint>
 #include <initializer_list>
 
 #include "../../attacks.h"
@@ -199,12 +198,11 @@ void FullThreats::append_changed_indices(Color                   perspective,
         const u32       raw   = dirty.raw();
         const IndexType index = index_of(raw ^ orientation);
 
-        if (prefetchBase)
-            prefetch<PrefetchRw::READ, PrefetchLoc::LOW>(reinterpret_cast<const void*>(
-              reinterpret_cast<uintptr_t>(prefetchBase) + uintptr_t(index) * prefetchStride));
-
         if (raw >> 31)
+        {
+            prefetch_row(prefetchBase, index, prefetchStride);
             added.push_back_if_lt(index, Dimensions);
+        }
         else
             removed.push_back_if_lt(index, Dimensions);
     }
@@ -228,16 +226,10 @@ void FullThreats::append_changed_indices_both(Square                  white_ksq,
         const IndexType white_index = index_of(raw ^ white_orientation);
         const IndexType black_index = index_of(raw ^ black_orientation);
 
-        if (prefetchBase)
-        {
-            prefetch<PrefetchRw::READ, PrefetchLoc::LOW>(reinterpret_cast<const void*>(
-              reinterpret_cast<uintptr_t>(prefetchBase) + uintptr_t(white_index) * prefetchStride));
-            prefetch<PrefetchRw::READ, PrefetchLoc::LOW>(reinterpret_cast<const void*>(
-              reinterpret_cast<uintptr_t>(prefetchBase) + uintptr_t(black_index) * prefetchStride));
-        }
-
         if (raw >> 31)
         {
+            prefetch_row(prefetchBase, white_index, prefetchStride);
+            prefetch_row(prefetchBase, black_index, prefetchStride);
             white_added.push_back_if_lt(white_index, Dimensions);
             black_added.push_back_if_lt(black_index, Dimensions);
         }
