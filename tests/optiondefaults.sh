@@ -45,7 +45,6 @@ SRC=src/shell/engine.cpp
 die()  { echo "optiondefaults: $*" >&2; exit 1; }
 skip() { echo "optiondefaults: SKIPPED -- $*" >&2; exit 2; }
 
-[ -x "$BIN" ] || skip "no engine at $BIN -- build it first"
 [ -f "$HDR" ] || skip "no $HDR"
 [ -f "$SRC" ] || skip "no $SRC"
 
@@ -61,6 +60,25 @@ DEFS=$(sed -n '/^struct SearchOptions {/,/^};/p' "$HDR" \
        | sed -n 's/^[[:space:]]*[A-Za-z_:<>]*[[:space:]][[:space:]]*\([A-Za-z0-9_]*\)[[:space:]]*=[[:space:]]*\(.*\);[[:space:]]*$/\1\t\2/p')
 [ -n "$DEFS" ] || die "could not read the defaults from $HDR"
 
+unmapped=0
+# Every field in the struct must be mapped. A new field the shell never assigns
+# is one the engine reads and no host sets, which is the drift this gate exists
+# to catch arriving before either side has a value to disagree about.
+while IFS=$'\t' read -r f _; do
+    [ -n "$f" ] || continue
+    if ! printf '%s\n' "$MAP" | cut -f1 | grep -qx "$f"; then
+        echo "  UNMAPPED    $f -- in SearchOptions and assigned by no option"
+        unmapped=$((unmapped+1))
+    fi
+done <<< "$DEFS"
+
+# Only the values need the engine. What the source already shows is a finding
+# without one.
+if [ ! -x "$BIN" ]; then
+    [ "$unmapped" = 0 ] || die "$unmapped field(s) in SearchOptions that no option fills"
+    skip "no engine at $BIN -- build it first"
+fi
+
 # ---- the UCI defaults, from the engine that registered them
 UCI=$(printf 'uci\nquit\n' | "$BIN" 2>/dev/null \
       | sed -n 's/^option name \(.*\) type \(check\|spin\|string\) default \([^ ]*\).*$/\1\t\3/p')
@@ -74,18 +92,7 @@ uci_default()   { printf '%s\n' "$UCI"  | awk -F'\t' -v o="$1" '$1==o{print $2; 
 normalise() { printf '%s' "$1" | sed 's/^"//; s/"$//; s/^<empty>$//'; }
 
 echo "== engine field, shell option, default =="
-checked=0; bad=0; unmapped=0
-
-# Every field in the struct must be mapped. A new field the shell never assigns
-# is one the engine reads and no host sets, which is the drift this gate exists
-# to catch arriving before either side has a value to disagree about.
-while IFS=$'\t' read -r f _; do
-    [ -n "$f" ] || continue
-    if ! printf '%s\n' "$MAP" | cut -f1 | grep -qx "$f"; then
-        echo "  UNMAPPED    $f -- in SearchOptions and assigned by no option"
-        unmapped=$((unmapped+1))
-    fi
-done <<< "$DEFS"
+checked=0; bad=0
 
 while IFS=$'\t' read -r field opt; do
     [ -n "$field" ] || continue

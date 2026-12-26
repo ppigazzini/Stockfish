@@ -192,6 +192,9 @@ Every mutation perturbs a **value** rather than removing a bound: a mutant that 
 search an evaluation with no ceiling produces an experiment that never terminates, and a
 timeout is a rig fault rather than a detection.
 
+**A detection is exit 1 and nothing else.** A gate that skipped, or could not build the mutant,
+exits 2: it never looked at the defect, so the row scores as not detected.
+
 Three ways the rig itself can be wrong, and all three refuse rather than return a verdict: an
 anchor string that has rotted (the tree is never mutated, the gate greens, and that reads as
 a gate failing to detect), a mutation that does not compile, and a selector naming no row.

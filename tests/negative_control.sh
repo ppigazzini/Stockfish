@@ -74,11 +74,11 @@ die() { echo "negative-control: $*" >&2; exit 1; }
 # without installing anything; fall back to a bare python3 where it is already
 # importable, and to empty (skip) where neither works.
 if command -v uv >/dev/null; then
-    RUNPY="uv run --with requests python"
+    RUNPY=(uv run --with requests python)
 elif python3 -c 'import requests' 2>/dev/null; then
-    RUNPY="python3"
+    RUNPY=(python3)
 else
-    RUNPY=""
+    RUNPY=()
 fi
 
 # Apply one literal substitution, refusing if the anchor is not present exactly
@@ -103,6 +103,19 @@ assert t.count(a) == 1
 open(p, "w", encoding="utf8").write(t.replace(a, b))
 PY
 }
+
+# A detection is exit 1. A gate that skips or cannot build its mutant exits 2, and a
+# missing program 127: neither looked at the mutation, so neither may score as red.
+goes_red() {
+    local rc=0
+    "$@" >/dev/null 2>&1 || rc=$?
+    [ "$rc" = 1 ] && return 0
+    [ "$rc" = 0 ] || echo "  exit $rc, where a detection is exit 1"
+    return 1
+}
+# shellcheck disable=SC2329
+# invoked through goes_red, which shellcheck cannot see
+in_src() { ( cd src && "$@" ); }
 
 PASS=0; FAIL=0; SKIP=0
 KNOWN=""
@@ -145,7 +158,7 @@ if selected signature; then
             'Value futilityMult = std::min(45 + depth * 4, 87);' \
             'Value futilityMult = std::min(46 + depth * 4, 87);'
         if ( cd src && make -j"$(nproc)" build ARCH=x86-64-avx2 ) >/dev/null 2>&1; then
-            if ( cd src && ../tests/signature.sh "$REF" ) >/dev/null 2>&1; then
+            if ! goes_red in_src ../tests/signature.sh "$REF"; then
                 echo "  NOT DETECTED -- the bench still reproduced $REF"; FAIL=$((FAIL+1))
             else
                 echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -170,7 +183,7 @@ if selected perfbudget; then
 inline Key Position::adjust_key50(Key k) const {' \
             'template<bool AfterMove>
 __attribute__((noinline)) Key Position::adjust_key50(Key k) const {'
-        if ./tests/perfbudget.sh HEAD worktree >/dev/null 2>&1; then
+        if ! goes_red ./tests/perfbudget.sh HEAD worktree; then
             echo "  NOT DETECTED -- the budget stayed within tolerance"; FAIL=$((FAIL+1))
         else
             echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -189,7 +202,7 @@ if selected textequal; then
 inline Key Position::adjust_key50(Key k) const {' \
         'template<bool AfterMove>
 __attribute__((noinline)) Key Position::adjust_key50(Key k) const {'
-    if ./tests/textequal.sh HEAD worktree >/dev/null 2>&1; then
+    if ! goes_red ./tests/textequal.sh HEAD worktree; then
         echo "  NOT DETECTED -- the disassembly compared equal"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -205,7 +218,7 @@ if selected docslint; then
     mutate docs/index.md \
         '| [architecture.md](architecture.md) |' \
         '| [architecture.md](nonexistent.md) |'
-    if ./tests/docslint.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/docslint.sh; then
         echo "  NOT DETECTED -- the lint reported clean"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -222,7 +235,7 @@ if selected golden; then
         '<< " multipv " << info.multiPV' \
         '<< " MULTIPV " << info.multiPV'
     if ( cd src && make -j"$(nproc)" build ARCH=x86-64-avx2 ) >/dev/null 2>&1; then
-        if ./tests/golden.sh >/dev/null 2>&1; then
+        if ! goes_red ./tests/golden.sh; then
             echo "  NOT DETECTED -- the corpus matched a renamed field"; FAIL=$((FAIL+1))
         else
             echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -239,7 +252,7 @@ if selected golden-empty; then
     echo "negative-control: golden      -- an empty corpus must not pass"
     mv tests/cases /tmp/nc_cases_$$
     mkdir -p tests/cases
-    if ./tests/golden.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/golden.sh; then
         echo "  NOT DETECTED -- a corpus that compared nothing passed"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -256,7 +269,7 @@ if selected docslint-path; then
         'The scheduler lives in `src/scheduler.cpp`.
 
 ## Startup'
-    if ./tests/docslint.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/docslint.sh; then
         echo "  NOT DETECTED -- the lint accepted a path that does not exist"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -277,7 +290,7 @@ if selected docslint-bench; then
             "The reference is $REF today.
 
 ## Check the exit code, never a piped fragment"
-        if ./tests/docslint.sh >/dev/null 2>&1; then
+        if ! goes_red ./tests/docslint.sh; then
             echo "  NOT DETECTED -- the lint accepted a pinned signature"; FAIL=$((FAIL+1))
         else
             echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -291,7 +304,7 @@ if selected docslint-gate; then
     echo "negative-control: docslint    -- a gate no page names"
     printf '#!/bin/bash\nexit 0\n' > tests/zzz_undocumented.sh
     chmod +x tests/zzz_undocumented.sh
-    if ./tests/docslint.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/docslint.sh; then
         echo "  NOT DETECTED -- an undiscoverable gate passed"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -313,7 +326,7 @@ if selected docslint-lanes; then
     mutate docs/tooling-ci.md \
         '| `iwyu.yml` | `iwyu.sh` in native mode, which is the only mode with an absolute verdict |' \
         '| `iwyu.yml` | include hygiene |'
-    if ./tests/docslint.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/docslint.sh; then
         echo "  NOT DETECTED -- a row naming no gate for a lane that runs one passed"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -335,7 +348,7 @@ if selected docslint-internal; then
         "See $internal/notes.md for more.
 
 ## Commits"
-    if ./tests/docslint.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/docslint.sh; then
         echo "  NOT DETECTED -- a dangling reference into an ignored path passed"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -354,7 +367,7 @@ if selected docslint-selector; then
         '| "this scales" | `tests/npsthreads.sh` | every other axis runs one thread, so a contention change is invisible to all five |
 ' \
         ''
-    if ./tests/docslint.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/docslint.sh; then
         echo "  NOT DETECTED -- a selector table missing an axis passed"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -370,7 +383,7 @@ if selected docslint-gates; then
     # rewrite, and every other page still points at it -- so the check has to
     # notice from the far end as well as from the page itself.
     mutate docs/engine-board.md '## The gates' '## Gates and things'
-    if ./tests/docslint.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/docslint.sh; then
         echo "  NOT DETECTED -- a page with no gates section passed"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -427,7 +440,7 @@ if selected fingerprint; then
 inline Key Position::adjust_key50(Key k) const {' \
             'template<bool AfterMove>
 __attribute__((noinline)) Key Position::adjust_key50(Key k) const {'
-        if ./tests/fingerprint.sh HEAD worktree >/dev/null 2>&1; then
+        if ! goes_red ./tests/fingerprint.sh HEAD worktree; then
             echo "  NOT DETECTED -- the call graph compared equal"; FAIL=$((FAIL+1))
         else
             echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -463,7 +476,7 @@ if selected lanecheck-reach; then
     uses: $/.github/workflows/perfbudget.yml
 ' \
         ''
-    if ./tests/lanecheck.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/lanecheck.sh; then
         echo "  NOT DETECTED -- lanecheck called an unreachable lane reachable"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -476,7 +489,7 @@ if selected lanecheck; then
     echo "negative-control: lanecheck   -- a gate with no lane and no excuse"
     printf '#!/bin/bash\nexit 0\n' > tests/zzz_unlaned.sh
     chmod +x tests/zzz_unlaned.sh
-    if ./tests/lanecheck.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/lanecheck.sh; then
         echo "  NOT DETECTED -- lanecheck reported clean"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -506,7 +519,7 @@ if selected lanecheck-branchfilter; then
     mutate .github/workflows/refish.yml \
         "      - $nc_branch" \
         '      - no-such-branch'
-    if ./tests/lanecheck.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/lanecheck.sh; then
         echo "  NOT DETECTED -- a workflow filtered off this branch read as reachable"
         FAIL=$((FAIL+1))
     else
@@ -573,7 +586,7 @@ if selected actionslock; then
         mutate .github/workflows/actions.lock \
             "commit: 'sha1-55cc8345863c7cc4c66a329aec7e433d2d1c52a9'" \
             "commit: 'sha1-1bd1e32a3bdc45362d1e726936510720a7c30a57'"
-        if gh actions-lock --verify >/dev/null 2>&1; then
+        if ! goes_red gh actions-lock --verify; then
             echo "  NOT DETECTED -- a locked commit off its tag passed"; FAIL=$((FAIL+1))
         else
             echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -592,7 +605,7 @@ if selected actionpins-guards; then
         '    timeout-minutes: 10
 ' \
         ''
-    if ./tests/actionpins.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/actionpins.sh; then
         echo "  NOT DETECTED -- a job with no timeout passed"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -603,7 +616,7 @@ if selected actionpins-guards; then
   contents: read
 ' \
         ''
-    if ./tests/actionpins.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/actionpins.sh; then
         echo "  NOT DETECTED -- a workflow with no permissions block passed"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (2)"; PASS=$((PASS+1))
@@ -623,7 +636,7 @@ if selected depcheck-friend; then
         '    friend class SearchManager;' \
         '    friend class Stockfish::ThreadPool;
     friend class SearchManager;'
-    if ./tests/depcheck.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/depcheck.sh; then
         echo "  NOT DETECTED -- depcheck passed an engine friend naming a platform type"
         FAIL=$((FAIL+1))
     else
@@ -644,7 +657,7 @@ if selected depcheck-platform-shell; then
         '#include "numa_shared.h"' \
         '#include "numa_shared.h"
 #include "../../shell/console.h"'
-    if ./tests/depcheck.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/depcheck.sh; then
         echo "  NOT DETECTED -- depcheck passed a live platform -> shell include"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -794,7 +807,7 @@ if selected liveness; then
         if ( cd src && make -j"$(nproc)" build ARCH=x86-64-avx2 ) >/dev/null 2>&1; then
             # A short deadline: the mutant wedges forever, so waiting the default
             # 20s per case buys nothing.
-            if DEADLINE=8 ./tests/liveness.sh >/dev/null 2>&1; then
+            if ! goes_red env DEADLINE=8 ./tests/liveness.sh; then
                 echo "  NOT DETECTED -- $site wedges and reads as answering"; FAIL=$((FAIL+1))
             else
                 echo "  ok, red (1)  $site"; PASS=$((PASS+1))
@@ -866,7 +879,7 @@ if selected perft; then
             '*moveList++ = Move::make<PROMOTION>(from, to, KNIGHT);' \
             ''
         if ( cd src && make -j"$(nproc)" build ARCH=x86-64-avx2 ) >/dev/null 2>&1; then
-            if ( cd src && ../tests/perft.sh ) >/dev/null 2>&1; then
+            if ! goes_red in_src ../tests/perft.sh; then
                 echo "  NOT DETECTED -- perft still matched"; FAIL=$((FAIL+1))
             else
                 echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -889,7 +902,7 @@ if selected instrumented; then
     # the banner leaves the exit code alone and breaks only the string. Removing
     # the validation instead would leave the engine dying for some other reason
     # and the test passing for the wrong one.
-    if [ -z "$RUNPY" ]; then
+    if [ ${#RUNPY[@]} = 0 ]; then
         echo "negative-control: instrumented SKIPPED -- no requests and no uv to supply it"
         SKIP=$((SKIP+1))
     else
@@ -898,7 +911,7 @@ if selected instrumented; then
             'sync_cout << "info string CRITICAL ERROR: Command `" << currentCmd' \
             'sync_cout << "info string SEVERE PROBLEM: Command `" << currentCmd'
         if ( cd src && make -j"$(nproc)" build ARCH=x86-64-avx2 ) >/dev/null 2>&1; then
-            if ( cd src && $RUNPY ../tests/instrumented.py --none ./stockfish ) >/dev/null 2>&1; then
+            if ! goes_red in_src "${RUNPY[@]}" ../tests/instrumented.py --none ./stockfish; then
                 echo "  NOT DETECTED -- the suite passed a renamed error contract"; FAIL=$((FAIL+1))
             else
                 echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -927,7 +940,7 @@ if selected tbfetch; then
             printf '<!DOCTYPE html><title>404</title>' > "$NCMIRROR/$stem.$ext"
         done
     done
-    if TB_MIRROR="file://$NCMIRROR" ./tests/tbfetch.sh "$NCDEST" >/dev/null 2>&1; then
+    if ! goes_red env TB_MIRROR="file://$NCMIRROR" ./tests/tbfetch.sh "$NCDEST"; then
         echo "  NOT DETECTED -- an HTML body was accepted as a tablebase"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -1028,7 +1041,7 @@ if selected uci_driver; then
         'Value futilityMult = std::min(45 + depth * 4, 87);' \
         'Value futilityMult = std::min(46 + depth * 4, 87);'
     if ( cd src && make -j"$(nproc)" build ARCH=x86-64-avx2 ) >/dev/null 2>&1; then
-        if python3 ./tests/uci_driver.py bench >/dev/null 2>&1; then
+        if ! goes_red python3 ./tests/uci_driver.py bench; then
             echo "  NOT DETECTED -- the driver still reported MATCH"; FAIL=$((FAIL+1))
         else
             echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -1091,7 +1104,7 @@ if selected repro-driver; then
     threads.clear();' \
         '    threads.clear();'
     if ( cd src && make -j"$(nproc)" build ARCH=x86-64-avx2 ) >/dev/null 2>&1; then
-        if ( cd src && python3 ../tests/uci_driver.py repro ) >/dev/null 2>&1; then
+        if ! goes_red in_src python3 ../tests/uci_driver.py repro; then
             echo "  NOT DETECTED -- node counts still repeated across ucinewgame"; FAIL=$((FAIL+1))
         else
             echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -1114,7 +1127,7 @@ if selected repro-dirty; then
 ' \
         ''
     if ( cd src && make -j"$(nproc)" build ARCH=x86-64-avx2 ) >/dev/null 2>&1; then
-        if ( cd src && python3 ../tests/uci_driver.py repro ) >/dev/null 2>&1; then
+        if ! goes_red in_src python3 ../tests/uci_driver.py repro; then
             echo "  NOT DETECTED -- node counts still repeated across ucinewgame"; FAIL=$((FAIL+1))
         else
             echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -1169,7 +1182,7 @@ if selected depcheck-new; then
         '#include "bitboard.h"' \
         '#include "bitboard.h"
 #include "uci.h"'
-    if ./tests/depcheck.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/depcheck.sh; then
         echo "  NOT DETECTED -- a new engine -> shell edge passed"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -1188,7 +1201,7 @@ if selected depcheck-stale; then
         '`<file> -> <header>`, one per line.' \
         '`<file> -> <header>`, one per line.
 movegen.cpp -> uci.h'
-    if ./tests/depcheck.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/depcheck.sh; then
         echo "  NOT DETECTED -- a stale baseline entry passed"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -1217,7 +1230,7 @@ engine/history -> engine/position' '
 engine/history -> engine/position
 engine/tt -> engine/search' ;;
         esac
-        if ./tests/depcheck.sh >/dev/null 2>&1; then
+        if ! goes_red ./tests/depcheck.sh; then
             echo "  NOT DETECTED -- $m"; FAIL=$((FAIL+1))
         else
             echo "  ok, red (1)  $m"; PASS=$((PASS+1))
@@ -1263,7 +1276,7 @@ if selected depcheck-platform-stale; then
         '# rather than joining a list.' \
         '# rather than joining a list.
 search.h -> numa.h'
-    if ./tests/depcheck.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/depcheck.sh; then
         echo "  NOT DETECTED -- a stale platform baseline entry passed"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -1310,7 +1323,7 @@ if selected buildcoverage-collision; then
     echo "negative-control: buildcoverage -- two sources competing for one object"
     cp src/engine/score.cpp src/platform/score.cpp
     git add -N src/platform/score.cpp >/dev/null 2>&1
-    if ./tests/buildcoverage.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/buildcoverage.sh; then
         echo "  NOT DETECTED -- a colliding object name passed"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -1331,7 +1344,7 @@ if selected optiondefaults; then
         'int         moveOverhead     = 10;' \
         'int         moveOverhead     = 11;'
     if ( cd src && make -j"$(nproc)" build ARCH=x86-64-avx2 ) >/dev/null 2>&1; then
-        if ./tests/optiondefaults.sh >/dev/null 2>&1; then
+        if ! goes_red ./tests/optiondefaults.sh; then
             echo "  NOT DETECTED -- a drifted default passed"; FAIL=$((FAIL+1))
         else
             echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -1362,7 +1375,7 @@ if selected optiondefaults-unmapped; then
         '    bool        ponder           = false;' \
         '    bool        ponder           = false;
     int         nc_unfilled      = 7;'
-    if ./tests/optiondefaults.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/optiondefaults.sh; then
         echo "  NOT DETECTED -- an unmapped field passed"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -1379,7 +1392,7 @@ if selected optiondefaults-rig; then
     mutate src/shell/engine.cpp \
         'SearchOptions Engine::search_options() const {' \
         'SearchOptions Engine::search_options_renamed_by_negative_control() const {'
-    if ./tests/optiondefaults.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/optiondefaults.sh; then
         echo "  NOT DETECTED -- the gate passed having compared nothing"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -1399,7 +1412,7 @@ if selected actionpins; then
     mutate .github/workflows/golden.yml \
         "uses: actions/cache@v6.1.0$PATH34" \
         "uses: actions/cache@v4.2.0$PATH34"
-    if ./tests/actionpins.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/actionpins.sh; then
         echo "  NOT DETECTED -- a split pin passed"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -1417,7 +1430,7 @@ if selected actionpins-mutable; then
     mutate .github/workflows/golden.yml \
         'uses: actions/checkout@v7.0.1' \
         'uses: actions/checkout@v7'
-    if ./tests/actionpins.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/actionpins.sh; then
         echo "  NOT DETECTED -- a major tag passed"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -1426,7 +1439,7 @@ if selected actionpins-mutable; then
     mutate .github/workflows/golden.yml \
         'uses: actions/checkout@v7.0.1' \
         'uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-    if ./tests/actionpins.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/actionpins.sh; then
         echo "  NOT DETECTED -- a bare SHA passed"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (2)"; PASS=$((PASS+1))
@@ -1447,7 +1460,7 @@ if selected anchor; then
     echo "negative-control: anchor      -- a body line that reads as a footer"
     printf '  bench                                                2829394\n' \
         > "$BACKUP/anchor-body"
-    if ANCHOR_EXTRA_BODY="$BACKUP/anchor-body" ./tests/anchor.sh >/dev/null 2>&1; then
+    if ! goes_red env ANCHOR_EXTRA_BODY="$BACKUP/anchor-body" ./tests/anchor.sh; then
         echo "  NOT DETECTED -- a body line reading as a footer passed"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -1477,7 +1490,7 @@ if selected anchor-stale; then
         '# file already spent.
 2db500a7
 '
-    if ./tests/anchor.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/anchor.sh; then
         echo "  NOT DETECTED -- a stale baseline entry passed"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -1494,7 +1507,7 @@ if selected anchor-lane; then
     lane=.github/workflows/avx2_compilers.yml
     for m in 'signature.sh "$benchref"|signature.sh $benchref' 'exit 1; }|true; }'; do
         mutate "$lane" "${m%%|*}" "${m#*|}"
-        if ./tests/anchor.sh >/dev/null 2>&1; then
+        if ! goes_red ./tests/anchor.sh; then
             echo "  NOT DETECTED -- ${m#*|}"; FAIL=$((FAIL+1))
         else
             echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -1545,7 +1558,7 @@ int probe(SharedHistories& h, const Position& pos) {
     return h.pawn_correction(pos).minor;
 }
 CPP
-    if ( cd src && g++ -std=c++20 -I. -Iengine -fsyntax-only /tmp/nc_b5_mismatch.cpp ) >/dev/null 2>&1; then
+    if ! goes_red in_src g++ -std=c++20 -I. -Iengine -fsyntax-only /tmp/nc_b5_mismatch.cpp; then
         echo "  NOT DETECTED -- the mismatch still compiles"; FAIL=$((FAIL+1))
     else
         echo "  ok, rejected by the compiler"; PASS=$((PASS+1))
@@ -1580,7 +1593,7 @@ if selected b5-keyspace; then
         'bool f(const Position& p) { return p.pawn_key() == p.minor_piece_key(); }'
     do
         mk "$probe"
-        if ( cd src && g++ -std=c++20 -I. -Iengine -fsyntax-only /tmp/nc_b5_key.cpp ) >/dev/null 2>&1; then
+        if ! goes_red in_src g++ -std=c++20 -I. -Iengine -fsyntax-only /tmp/nc_b5_key.cpp; then
             echo "  NOT DETECTED -- accepted: $probe"; ok=0
         fi
     done
@@ -1606,7 +1619,7 @@ if selected b13-colour; then
     ok=1
     printf '#include "position.h"\nusing namespace Stockfish;\nNonPawnKey<WHITE> f(const Position& p) { return p.non_pawn_key<BLACK>(); }\n' \
         > /tmp/nc_b13_colour.cpp
-    if ( cd src && g++ -std=c++17 -I. -Iengine -fsyntax-only /tmp/nc_b13_colour.cpp ) >/dev/null 2>&1; then
+    if ! goes_red in_src g++ -std=c++17 -I. -Iengine -fsyntax-only /tmp/nc_b13_colour.cpp; then
         echo "  NOT DETECTED -- a BLACK key was accepted where WHITE was declared"; ok=0
     fi
     printf '#include "position.h"\nusing namespace Stockfish;\nNonPawnKey<WHITE> f(const Position& p) { return p.non_pawn_key<WHITE>(); }\nusize g(const Position& p, usize m) { return p.non_pawn_key<BLACK>() & m; }\n' \
@@ -1627,7 +1640,7 @@ if selected b13-dirtythreat; then
     ok=1
     printf '#include "types.h"\nusing namespace Stockfish;\nDirtyThreat f(u32 raw) { return raw; }\n' \
         > /tmp/nc_b13_dt.cpp
-    if ( cd src && g++ -std=c++17 -I. -Iengine -fsyntax-only /tmp/nc_b13_dt.cpp ) >/dev/null 2>&1; then
+    if ! goes_red in_src g++ -std=c++17 -I. -Iengine -fsyntax-only /tmp/nc_b13_dt.cpp; then
         echo "  NOT DETECTED -- the implicit conversion was accepted"; ok=0
     fi
     printf '#include "types.h"\nusing namespace Stockfish;\nDirtyThreat f(u32 raw) { return DirtyThreat(raw); }\n' \
@@ -1652,7 +1665,7 @@ if selected b20-conthist; then
     ok=1
     printf '#include "history.h"\nusing namespace Stockfish;\nContinuationHistory& f(ContinuationHistoryBlock& b) { return b(Capture::No, InCheck::No); }\n' \
         > /tmp/nc_b20_conthist.cpp
-    if ( cd src && g++ -std=c++17 -I. -Iengine -fsyntax-only /tmp/nc_b20_conthist.cpp ) >/dev/null 2>&1; then
+    if ! goes_red in_src g++ -std=c++17 -I. -Iengine -fsyntax-only /tmp/nc_b20_conthist.cpp; then
         echo "  NOT DETECTED -- the subscripts were accepted transposed"; ok=0
     fi
     printf '#include "history.h"\nusing namespace Stockfish;\nContinuationHistory& f(ContinuationHistoryBlock& b) { return b(InCheck::Yes, Capture::No); }\nContinuationHistory& g(ContinuationHistoryBlock& b) { return b(InCheck::No, Capture::Yes); }\n' \
@@ -1675,13 +1688,13 @@ if selected b20-rootprobe; then
     ok=1
     printf '#include "tb_source.h"\nusing namespace Stockfish::Tablebases;\nRule50 f() { return RankDTZ::Yes; }\n' \
         > /tmp/nc_b20_rootprobe.cpp
-    if ( cd src && g++ -std=c++17 -I. -Iengine -fsyntax-only /tmp/nc_b20_rootprobe.cpp ) >/dev/null 2>&1; then
+    if ! goes_red in_src g++ -std=c++17 -I. -Iengine -fsyntax-only /tmp/nc_b20_rootprobe.cpp; then
         echo "  NOT DETECTED -- a RankDTZ was accepted where Rule50 was declared"; ok=0
     fi
     # And a bare bool, which is what both parameters used to be.
     printf '#include "tb_source.h"\nusing namespace Stockfish::Tablebases;\nRule50 f(bool b) { return b; }\n' \
         > /tmp/nc_b20_rootprobe.cpp
-    if ( cd src && g++ -std=c++17 -I. -Iengine -fsyntax-only /tmp/nc_b20_rootprobe.cpp ) >/dev/null 2>&1; then
+    if ! goes_red in_src g++ -std=c++17 -I. -Iengine -fsyntax-only /tmp/nc_b20_rootprobe.cpp; then
         echo "  NOT DETECTED -- a bare bool was accepted as Rule50"; ok=0
     fi
     printf '#include "tb_source.h"\nusing namespace Stockfish::Tablebases;\nRule50 f(bool b) { return Rule50(b); }\nRankDTZ g() { return RankDTZ::No; }\n' \
@@ -1704,7 +1717,7 @@ if selected b20-powtwo; then
     ok=1
     printf '#include "history.h"\nusing namespace Stockfish;\nSharedHistories f() { return SharedHistories(6); }\n' \
         > /tmp/nc_b20_powtwo.cpp
-    if ( cd src && g++ -std=c++17 -I. -Iengine -fsyntax-only /tmp/nc_b20_powtwo.cpp ) >/dev/null 2>&1; then
+    if ! goes_red in_src g++ -std=c++17 -I. -Iengine -fsyntax-only /tmp/nc_b20_powtwo.cpp; then
         echo "  NOT DETECTED -- a raw count was accepted"; ok=0
     fi
     printf '#include "history.h"\nusing namespace Stockfish;\nSharedHistories f() { return SharedHistories(PowerOfTwo::ceil(6)); }\n' \
@@ -1728,7 +1741,7 @@ if selected b20-bank; then
     ok=1
     printf '#include "history.h"\nusing namespace Stockfish;\nHistoryBankIndex f(usize n) { return n; }\n' \
         > /tmp/nc_b20_bank.cpp
-    if ( cd src && g++ -std=c++17 -I. -Iengine -fsyntax-only /tmp/nc_b20_bank.cpp ) >/dev/null 2>&1; then
+    if ! goes_red in_src g++ -std=c++17 -I. -Iengine -fsyntax-only /tmp/nc_b20_bank.cpp; then
         echo "  NOT DETECTED -- the implicit conversion was accepted"; ok=0
     fi
     printf '#include "history.h"\nusing namespace Stockfish;\nHistoryBankIndex f(usize n) { return HistoryBankIndex(n); }\n' \
@@ -1758,12 +1771,12 @@ if selected b21-castling; then
     # dead.
     printf '#include "types.h"\nusing namespace Stockfish;\nCastlingRights f(CastlingRights a) { return ~a; }\n' \
         > /tmp/nc_b21_castling.cpp
-    if ( cd src && g++ -std=c++17 -I. -Iengine -fsyntax-only /tmp/nc_b21_castling.cpp ) >/dev/null 2>&1; then
+    if ! goes_red in_src g++ -std=c++17 -I. -Iengine -fsyntax-only /tmp/nc_b21_castling.cpp; then
         echo "  NOT DETECTED -- an absolute complement was accepted"; ok=0
     fi
     printf '#include "types.h"\nusing namespace Stockfish;\nCastlingRights f(CastlingRights a, CastlingRights b) { return a ^ b; }\n' \
         > /tmp/nc_b21_castling.cpp
-    if ( cd src && g++ -std=c++17 -I. -Iengine -fsyntax-only /tmp/nc_b21_castling.cpp ) >/dev/null 2>&1; then
+    if ! goes_red in_src g++ -std=c++17 -I. -Iengine -fsyntax-only /tmp/nc_b21_castling.cpp; then
         echo "  NOT DETECTED -- a symmetric difference was accepted"; ok=0
     fi
     # A row that only checked the refusals would pass if the header stopped
@@ -1803,7 +1816,7 @@ if selected b21-bound; then
         '    BOUND_NONE,
     BOUND_LOWER,
     BOUND_UPPER,'
-    if ( cd src && g++ -std=c++17 -I. -Iengine -fsyntax-only engine/types.h ) >/dev/null 2>&1; then
+    if ! goes_red in_src g++ -std=c++17 -I. -Iengine -fsyntax-only engine/types.h; then
         echo "  NOT DETECTED -- the reordered atoms still compile"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -1830,7 +1843,7 @@ if selected b5-swap; then
             '    const int   pcv    = shared.minor_piece_correction(pos);
     const int   micv   = shared.pawn_correction(pos);'
         if ( cd src && make -j"$(nproc)" build ARCH=x86-64-avx2 ) >/dev/null 2>&1; then
-            if ( cd src && ../tests/signature.sh "$REF" ) >/dev/null 2>&1; then
+            if ! goes_red in_src ../tests/signature.sh "$REF"; then
                 echo "  NOT DETECTED -- the bench reproduced $REF with the accessors swapped"
                 FAIL=$((FAIL+1))
             else
@@ -1857,7 +1870,7 @@ if selected buildcoverage; then
     printf '// negative control\nnamespace Stockfish { int nc_unbuilt() { return 0; } }\n' \
         > src/engine/zzz_unbuilt.cpp
     git add -N src/engine/zzz_unbuilt.cpp >/dev/null 2>&1
-    if ./tests/buildcoverage.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/buildcoverage.sh; then
         echo "  NOT DETECTED -- an uncompiled source passed"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -1916,7 +1929,7 @@ namespace { const int nc_link_sink = nc_link_probe(); }'
         echo "  NOT AS DESIGNED -- depcheck reported it; the row no longer isolates the gap"
         FAIL=$((FAIL+1))
     fi
-    if ./tests/linkcheck.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/linkcheck.sh; then
         echo "  NOT DETECTED -- linkcheck passed an engine object calling a shell symbol"
         FAIL=$((FAIL+1))
     elif [ "$nc_link_baseline" = 1 ]; then
@@ -1964,7 +1977,7 @@ void Search::Worker::start_searching() {
     # searches normally. It only has to EXIST: an unreferenced function in an
     # anonymous namespace is dead code the optimiser deletes, taking the symbol
     # reference with it and turning the row green for the wrong reason.
-    if ./tests/enginelink.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/enginelink.sh; then
         echo "  NOT DETECTED -- the engine linked alone while calling a platform symbol"
         FAIL=$((FAIL+1))
     elif [ "$nc_englink_baseline" = 1 ]; then
@@ -2004,7 +2017,7 @@ if selected enginelink-seam; then
                        std::chrono::steady_clock::now().time_since_epoch())
                        .count());
 }'
-    if ./tests/enginelink.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/enginelink.sh; then
         echo "  NOT DETECTED -- now() left the seam and the gate stayed green"
         FAIL=$((FAIL+1))
     elif [ "$nc_seam_baseline" = 1 ]; then
@@ -2021,9 +2034,9 @@ if selected tbpv; then
     # line stop in the middle. The longest line of the sweep is under MAX_PLY, so
     # the mutation bounds the walk below that.
     echo "negative-control: tbpv        -- a won line cut by a length bound"
-    if [ -z "$RUNPY" ]; then
+    if [ ${#RUNPY[@]} = 0 ]; then
         echo "  SKIPPED -- no python3 with requests importable"; SKIP=$((SKIP+1))
-    elif ! $RUNPY tests/tbpv.py >/dev/null 2>&1; then
+    elif ! "${RUNPY[@]}" tests/tbpv.py >/dev/null 2>&1; then
         # Almost always the 5-man corpus, which tbfetch.sh --men 5 writes and a
         # developer may not have. A row that was not green before the mutation
         # can attribute nothing, so report it rather than scoring it.
@@ -2038,7 +2051,7 @@ if selected tbpv; then
         # all and the row reports NOT DETECTED for a mutation the engine never
         # saw. The instrumented row above is the same shape for the same reason.
         if ( cd src && make -j"$(nproc)" build ARCH=x86-64-avx2 ) >/dev/null 2>&1; then
-            if $RUNPY tests/tbpv.py >/dev/null 2>&1; then
+            if ! goes_red "${RUNPY[@]}" tests/tbpv.py; then
                 echo "  NOT DETECTED -- a won line cut at 100 moves ran clean"; FAIL=$((FAIL+1))
             else
                 echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -2074,7 +2087,7 @@ if selected enginelink-fatal; then
     mutate src/engine/fatal.cpp \
         '    fatal_source().abort_now(reason);' \
         '    (void) reason;'
-    if ./tests/enginelink.sh >/dev/null 2>&1; then
+    if ! goes_red ./tests/enginelink.sh; then
         echo "  NOT DETECTED -- the host handler was skipped and the gate stayed green"
         FAIL=$((FAIL+1))
     elif [ "$nc_fatal_baseline" = 1 ]; then
@@ -2101,7 +2114,7 @@ if selected fuzz-uci; then
     stub silent '#!/bin/bash
 cat >/dev/null
 exit 0'
-    if EXE="$NCSTUB/silent" ./tests/fuzz.py --seconds 1 --harness uci >/dev/null 2>&1; then
+    if ! goes_red env EXE="$NCSTUB/silent" ./tests/fuzz.py --seconds 1 --harness uci; then
         echo "  NOT DETECTED -- a wedged engine ran clean"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -2132,7 +2145,7 @@ echo $((n + 1)) > "'"$NCSTUB"'/tbcrash.n"
 [ "$n" -eq 0 ] && exec "'"$ROOT"'/src/stockfish" "$@"
 cat >/dev/null
 kill -SEGV $$'
-        if EXE="$NCSTUB/tbcrash" ./tests/fuzz.py --seconds 1 --harness tb >/dev/null 2>&1; then
+        if ! goes_red env EXE="$NCSTUB/tbcrash" ./tests/fuzz.py --seconds 1 --harness tb; then
             echo "  NOT DETECTED -- a crashing engine ran clean"; FAIL=$((FAIL+1))
         else
             echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -2181,7 +2194,7 @@ if selected fuzz-shm; then
 cat >/dev/null &
 sleep 0.4
 kill -TERM $$'
-    if EXE="$NCSTUB/shmdie" ./tests/fuzz.py --seconds 2 --harness shm >/dev/null 2>&1; then
+    if ! goes_red env EXE="$NCSTUB/shmdie" ./tests/fuzz.py --seconds 2 --harness shm; then
         echo "  NOT DETECTED -- a survivor dying by signal ran clean"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -2260,7 +2273,7 @@ echo $((n + 1)) > "'"$NCSTUB"'/netcrash.n"
 [ "$n" -eq 0 ] && exec "'"$ROOT"'/src/stockfish" "$@"
 cat >/dev/null
 kill -SEGV $$'
-    if EXE="$NCSTUB/netcrash" ./tests/fuzz.py --seconds 1 --harness net >/dev/null 2>&1; then
+    if ! goes_red env EXE="$NCSTUB/netcrash" ./tests/fuzz.py --seconds 1 --harness net; then
         echo "  NOT DETECTED -- a crashing engine ran clean"; FAIL=$((FAIL+1))
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
@@ -2285,7 +2298,7 @@ if selected fuzzsearch; then
         '    if (depth > 0)
         *(volatile int*) nullptr = 0;
     limits.startTime = now();'
-    if ./tests/fuzzsearch.sh --seconds 20 >/dev/null 2>&1; then
+    if ! goes_red ./tests/fuzzsearch.sh --seconds 20; then
         echo "  NOT DETECTED -- the fuzzer reported clean over a null dereference"
         FAIL=$((FAIL+1))
     else

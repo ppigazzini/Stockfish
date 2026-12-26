@@ -54,8 +54,10 @@ done
 die()  { echo "golden: $*" >&2; exit 1; }
 skip() { echo "golden: SKIPPED -- $*" >&2; exit 2; }
 
-[ -x "$EXE" ] || skip "no engine at $EXE -- build it first"
 [ -d "$CASES" ] || skip "no corpus at tests/cases"
+# Before the engine is asked for: this is a failure with or without one.
+compgen -G "$CASES/*.uci" >/dev/null || die "no case in tests/cases"
+[ -x "$EXE" ] || skip "no engine at $EXE -- build it first"
 
 # Lines whose content is a property of the machine, the build or the clock.
 # Everything else is behaviour and is compared byte for byte.
