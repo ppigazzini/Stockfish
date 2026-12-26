@@ -1970,8 +1970,9 @@ moves_loop:  // When in check, search starts here
 
     assert(moveCount || !ss->inCheck || excludedMove || !MoveList<ALL>(pos).size());
 
-    // Adjust best value for fail high cases
-    if (bestValue >= beta && is_undecided(bestValue) && is_undecided(alpha))
+    // Adjust best value for fail high cases. With alpha < beta < bestValue, an upper
+    // bound on bestValue and a lower one on alpha leave both of them undecided.
+    if (bestValue > beta && bestValue < VALUE_TB_WIN_IN_MAX_PLY && alpha > VALUE_TB_LOSS_IN_MAX_PLY)
     {
         const int weighted = bestValue * depth + beta;
         bestValue          = int((i64(weighted) * avgScale[depth]) >> 36) + (weighted < 0);
