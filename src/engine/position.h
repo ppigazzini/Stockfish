@@ -222,11 +222,16 @@ class Position {
     // around a common body on purpose: with a wrapper, gcc inlines the wrapper
     // into do_move and expands both_attacks_bb at every one of its call sites,
     // which reads +0.345% Ir/node at -O3 where clang reads -0.120%.
-    template<bool ComputeRay = true, bool PutPiece = true, bool HaveAttacks = false>
+    // ExcludeRays is move_piece's alone: the rays its other square lies on. The
+    // other callers have none to exclude and compile without the test.
+    template<bool ComputeRay  = true,
+             bool PutPiece    = true,
+             bool HaveAttacks = false,
+             bool ExcludeRays = false>
     void update_piece_threats(Piece               pc,
                               Square              s,
                               DirtyThreats* const dts,
-                              Bitboard            noRaysContaining = -1ULL,
+                              Bitboard            noRaysContaining = 0,
                               Bitboard            bAttacksIn       = 0,
                               Bitboard            rAttacksIn       = 0) const;
 #endif
@@ -468,7 +473,7 @@ inline void Position::move_piece(Square from, Square to, DirtyThreats* const dts
     }
 #else
     if (dts)
-        update_piece_threats<true, false>(pc, from, dts, fromTo);
+        update_piece_threats<true, false, false, true>(pc, from, dts, fromTo);
 #endif
 
     byTypeBB[ALL_PIECES] ^= fromTo;
@@ -479,7 +484,7 @@ inline void Position::move_piece(Square from, Square to, DirtyThreats* const dts
 
 #ifndef USE_AVX512ICL
     if (dts)
-        update_piece_threats<true, true>(pc, to, dts, fromTo);
+        update_piece_threats<true, true, false, true>(pc, to, dts, fromTo);
 #endif
 }
 
@@ -519,8 +524,8 @@ inline void Position::swap_piece(Square s, Piece pc, DirtyThreats* const dts) {
     {
         const auto [bAttacks, rAttacks] = Attacks::both_attacks_bb(s, pieces());
 
-        update_piece_threats<false, false, true>(old, s, dts, -1ULL, bAttacks, rAttacks);
-        update_piece_threats<false, true, true>(pc, s, dts, -1ULL, bAttacks, rAttacks);
+        update_piece_threats<false, false, true>(old, s, dts, 0, bAttacks, rAttacks);
+        update_piece_threats<false, true, true>(pc, s, dts, 0, bAttacks, rAttacks);
     }
 #endif
 }
