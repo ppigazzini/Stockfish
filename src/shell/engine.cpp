@@ -20,11 +20,13 @@
 
 #include "../engine/arena.h"
 #include "../engine/compiler.h"
+#include "../engine/fatal.h"
 #include "../engine/output_sink.h"
 #include "../engine/parallel.h"
 #include "../engine/worker_set.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cassert>
 #include <filesystem>
 #include <iosfwd>
@@ -124,6 +126,8 @@ usize              pool_numa_nodes() { return hostPool->numa_nodes(); }
 std::vector<usize> pool_thread_numa_map() { return hostPool->get_bound_thread_to_numa_node(); }
 void pool_run_on(usize t, std::function<void()> fn) { hostPool->run_on_thread(t, std::move(fn)); }
 void pool_wait_on(usize t) { hostPool->wait_on_thread(t); }
+
+std::atomic<bool> engineAlive{false};
 }  // namespace
 
 // Install the host's seams: process output, the Syzygy prober, and the arena
@@ -135,6 +139,11 @@ void pool_wait_on(usize t) { hostPool->wait_on_thread(t); }
 // allocator and released by the one installed here is heap corruption with no
 // diagnostic.
 Engine::ArenaInstallerTag::ArenaInstallerTag() {
+    // The seams below are process-wide. A second live engine would clear its table
+    // on this one's threads, and take this one's registrations with it when it goes.
+    if (engineAlive.exchange(true))
+        engine_abort("Only one Engine may be alive in a process.");
+
     set_output_sink({host_line, dbg_print});
     Tablebases::set_tb_source({nullptr, tb_max_cardinality, tb_probe_wdl, tb_rank_root});
     set_arena({aligned_large_pages_alloc, aligned_large_pages_alloc_with_hint,
@@ -242,7 +251,8 @@ Engine::~Engine() {
     wait_for_search_finished();
     reset_worker_set();
     reset_parallel_for();
-    hostPool = nullptr;
+    hostPool    = nullptr;
+    engineAlive = false;
 }
 
 std::variant<u64, PositionSetError>

@@ -214,9 +214,9 @@ exposes the NUMA map and not just a thread count, and so does `Search::go`, whic
 its helpers through it.
 
 **The registered worker set is process-wide.** `current` in `worker_set.cpp` is a single
-global, so a second `set_worker_set` replaces the first engine's set and the first engine then
-dispatches onto the second engine's pool. Two engines in one process do not work, and giving
-the seam an owner rather than a `ctx` is what would fix it.
+global, so a second `set_worker_set` replaces the first engine's set, and two engines in one
+process [do not work](shell.md#one-engine-per-process). Giving the seam an owner rather than a
+`ctx` is what would fix it.
 
 `Search::go` (`src/engine/search_go.h`) is the second implementation. It builds N workers over
 one `SharedState`, registers a `WorkerSet` over them for the duration of the call, and

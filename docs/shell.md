@@ -127,11 +127,20 @@ stops linking. A release build emits no counting at all -- verified by `objdump`
 The seams are function pointers rather than closures, so a host that needs per-instance state
 passes it as the `void* ctx` the struct carries -- the worker set uses the pool itself, which
 spares it a global of its own. The parallel-for has no `ctx` and so needs one: `hostPool` in
-`engine.cpp`. **Neither shape makes two engines in one process work.** Each seam's registered
-value is a single file-scope `current` in the engine (`src/engine/worker_set.cpp`,
-`src/engine/parallel.cpp`), so a second `Engine` overwrites the first's registration and the
-first then dispatches onto the second's pool. `Engine::search_clear` carries a `TODO` saying the
-same thing about `Tablebases::init`. Fixing it means giving the seams an owner, not a `ctx`.
+`engine.cpp`.
+
+### One engine per process
+
+**A second `Engine` while one is alive ends the process**, with
+`Only one Engine may be alive in a process.` through the fatal seam. One after another is fine:
+`~Engine` gives the place back.
+
+Neither shape above would make two work. Each seam's registered value is a single file-scope
+`current` in the engine (`src/engine/worker_set.cpp`, `src/engine/parallel.cpp`). A second engine
+replaces them, so the first clears its table on the second's threads, and waits there for a search it
+cannot stop. When either is destroyed the other loses its registrations. `Engine::search_clear` carries
+a `TODO` saying the same thing about `Tablebases::init`. Lifting the refusal means giving the seams an
+owner, not a `ctx`.
 
 The full catalogue, with each default and what it costs, is in
 [architecture.md](architecture.md).

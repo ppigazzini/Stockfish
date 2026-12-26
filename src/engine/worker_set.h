@@ -38,9 +38,9 @@ class Worker;
 // `hostPool` in shell/engine.cpp is exactly that.
 //
 // It does NOT make two engines in one process work: `current` in worker_set.cpp
-// is process-wide, so a second set_worker_set replaces the first engine's set
-// and the first engine then dispatches onto the second's pool. Fixing that
-// means giving the seam an owner, not a ctx.
+// is process-wide, so a second set_worker_set replaces the first engine's set.
+// The shell refuses a second live engine; lifting that means giving each seam an
+// owner, not a ctx.
 //
 // THE STOP FLAG IS NOT HERE. It is read per node, so it reaches the search as a
 // std::atomic<bool>& in SharedState, fixed at construction. Route it through
