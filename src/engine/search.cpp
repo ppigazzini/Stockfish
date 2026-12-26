@@ -2298,8 +2298,8 @@ Value Search::Worker::qsearch(Position& pos, Stack* ss, Value alpha, Value beta)
 }
 
 int Search::Worker::reduction(bool improving, Depth depth, int moveCount) const {
-    int reductionScale = reductions[depth] * reductions[moveCount];
-    return reductionScale + !improving * reductionScale * 193 / 512 + 961;
+    const int reductionScale = reductions[depth] * reductions[moveCount];
+    return reductionScale * (improving ? 512 : 512 + 193) / 512 + 961;
 }
 
 // elapsed() returns the time elapsed since the search started. If the
