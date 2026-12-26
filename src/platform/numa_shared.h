@@ -63,13 +63,7 @@ class LazyNumaReplicatedSystemWide: public NumaReplicatedBase {
         contentId(other.contentId) {}
 
     LazyNumaReplicatedSystemWide& operator=(const LazyNumaReplicatedSystemWide&) = delete;
-    LazyNumaReplicatedSystemWide& operator=(LazyNumaReplicatedSystemWide&& other) noexcept {
-        NumaReplicatedBase::operator=(*this, std::move(other));
-        instances = std::exchange(other.instances, {});
-        contentId = other.contentId;
-
-        return *this;
-    }
+    LazyNumaReplicatedSystemWide& operator=(LazyNumaReplicatedSystemWide&&) = delete;
 
     LazyNumaReplicatedSystemWide& operator=(LargePagePtr<T>&& source) {
         prepare_replicate_from(std::move(source));

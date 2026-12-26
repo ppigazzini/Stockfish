@@ -682,7 +682,7 @@ class NumaReplicatedBase {
     NumaReplicatedBase(NumaReplicatedBase&& other) noexcept;
 
     NumaReplicatedBase& operator=(const NumaReplicatedBase&) = delete;
-    NumaReplicatedBase& operator=(NumaReplicatedBase&& other) noexcept;
+    NumaReplicatedBase& operator=(NumaReplicatedBase&&) = delete;
 
     virtual void on_numa_config_changed() = 0;
     virtual ~NumaReplicatedBase();
@@ -717,12 +717,7 @@ class NumaReplicated: public NumaReplicatedBase {
         instances(std::exchange(other.instances, {})) {}
 
     NumaReplicated& operator=(const NumaReplicated&) = delete;
-    NumaReplicated& operator=(NumaReplicated&& other) noexcept {
-        NumaReplicatedBase::operator=(std::move(other));
-        instances = std::exchange(other.instances, {});
-
-        return *this;
-    }
+    NumaReplicated& operator=(NumaReplicated&&) = delete;
 
     NumaReplicated& operator=(T&& source) {
         replicate_from(std::move(source));
@@ -803,12 +798,7 @@ class LazyNumaReplicated: public NumaReplicatedBase {
         instances(std::exchange(other.instances, {})) {}
 
     LazyNumaReplicated& operator=(const LazyNumaReplicated&) = delete;
-    LazyNumaReplicated& operator=(LazyNumaReplicated&& other) noexcept {
-        NumaReplicatedBase::operator=(std::move(other));
-        instances = std::exchange(other.instances, {});
-
-        return *this;
-    }
+    LazyNumaReplicated& operator=(LazyNumaReplicated&&) = delete;
 
     LazyNumaReplicated& operator=(T&& source) {
         prepare_replicate_from(std::move(source));
@@ -950,14 +940,6 @@ inline NumaReplicatedBase::NumaReplicatedBase(NumaReplicationContext& ctx) :
 inline NumaReplicatedBase::NumaReplicatedBase(NumaReplicatedBase&& other) noexcept :
     context(std::exchange(other.context, nullptr)) {
     context->move_attached(&other, this);
-}
-
-inline NumaReplicatedBase& NumaReplicatedBase::operator=(NumaReplicatedBase&& other) noexcept {
-    context = std::exchange(other.context, nullptr);
-
-    context->move_attached(&other, this);
-
-    return *this;
 }
 
 inline NumaReplicatedBase::~NumaReplicatedBase() {
