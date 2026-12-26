@@ -783,6 +783,7 @@ ExtMove* MovePicker::score([[maybe_unused]] const Move* const src, const isize n
 
     [[maybe_unused]] Bitboard threatByLesser[KING + 1];
     [[maybe_unused]] Bitboard checkSquare[KING + 1];
+    [[maybe_unused]] int      lesserWeight[PIECE_TYPE_NB];
 
     if constexpr (Type == QUIETS)
     {
@@ -803,6 +804,8 @@ ExtMove* MovePicker::score([[maybe_unused]] const Move* const src, const isize n
         // it.
         for (int pt = PAWN; pt <= KING; ++pt)
             checkSquare[pt] = pos.check_squares(PieceType(pt));
+
+        std::memcpy(lesserWeight, ScaledPieceValue<20>.data(), sizeof(lesserWeight));
     }
 
     [[maybe_unused]] const Bitboard threats =
@@ -928,8 +931,8 @@ ExtMove* MovePicker::score([[maybe_unused]] const Move* const src, const isize n
             // lowered to a `bt`. Written as shifts it emits `bt` for both and
             // the difference falls out of the carry.
             const Bitboard threat = threatByLesser[pt];
-            const int      v      = 20 * (int(threat >> from & 1) - int(threat >> to & 1));
-            m.value = value + PieceValue[pt] * v;
+            const int      delta  = int(threat >> from & 1) - int(threat >> to & 1);
+            m.value               = value + lesserWeight[pt] * delta;
         }
 
         else  // Type == EVASIONS
