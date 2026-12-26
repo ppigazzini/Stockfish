@@ -330,7 +330,9 @@ option's range, so it compares in microseconds through the `clock.h` seam. See
 [architecture.md](architecture.md). The budget is armed only when
 `limits.use_time_management()` holds and `nodestime` is off, so under `go infinite`, `go depth`,
 `go movetime` and a nodes-denominated clock it never fires and the line runs to its end. It is also tested once before the first `do_move`, so a caller already
-past the budget extends nothing.
+past the budget extends nothing. Extending a line searches no node, so `check_time` does not see
+the time it takes: `iterative_deepening` tests `limits.movetime` once more after each iteration, or a
+short `go movetime` runs several iterations past its limit.
 
 ## Configuration
 

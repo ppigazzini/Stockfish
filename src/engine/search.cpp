@@ -901,6 +901,11 @@ bool Search::Worker::iterative_deepening() {
                                          || elapsedTime <= totalTime * 0.50);
         }
 
+        // Check movetime here as well: extending a tablebase PV takes time but no nodes,
+        // so check_time() may notice the limit several iterations late.
+        if (limits.movetime && !mainThread->ponder && elapsed() >= limits.movetime)
+            stopFlag.store(true);
+
         mainThread->iterValue[iterIdx] = rootMoves[0].score;
         iterIdx                        = (iterIdx + 1) & 3;
     }
