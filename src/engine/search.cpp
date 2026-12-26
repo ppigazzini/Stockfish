@@ -2333,6 +2333,10 @@ Value value_to_tt(Value v, int ply) { return is_undecided(v) ? v : v > 0 ? v + p
 // graph history interaction, we return the highest non-TB score instead.
 Value value_from_tt(Value v, int ply, int r50c) {
 
+    // Test the common case first: VALUE_NONE is outside this range too
+    if (v > VALUE_TB_LOSS_IN_MAX_PLY && v < VALUE_TB_WIN_IN_MAX_PLY)
+        return v;
+
     if (!is_valid(v))
         return VALUE_NONE;
 
@@ -2351,20 +2355,16 @@ Value value_from_tt(Value v, int ply, int r50c) {
     }
 
     // Handle TB loss or worse
-    if (v <= VALUE_TB_LOSS_IN_MAX_PLY)
-    {
-        // Downgrade a potentially false mate score
-        if (is_mated(v) && VALUE_MATE + v > 100 - r50c)
-            return VALUE_TB_LOSS_IN_MAX_PLY + 1;
 
-        // Downgrade a potentially false TB score
-        if (VALUE_TB + v > 100 - r50c)
-            return VALUE_TB_LOSS_IN_MAX_PLY + 1;
+    // Downgrade a potentially false mate score
+    if (is_mated(v) && VALUE_MATE + v > 100 - r50c)
+        return VALUE_TB_LOSS_IN_MAX_PLY + 1;
 
-        return v + ply;
-    }
+    // Downgrade a potentially false TB score
+    if (VALUE_TB + v > 100 - r50c)
+        return VALUE_TB_LOSS_IN_MAX_PLY + 1;
 
-    return v;
+    return v + ply;
 }
 
 
