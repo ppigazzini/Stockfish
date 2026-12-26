@@ -21,9 +21,7 @@
 #include "../engine/basetypes.h"
 #include "../engine/fatal.h"
 
-// Kept: std::memset and assert, which this file used to reach through
-// platform/memory.h. That header supplied both by accident and no longer
-// includes either. IWYU asks to drop <cstring> at every tier it analyses,
+// Kept: std::memset. IWYU asks to drop <cstring> at every tier it analyses,
 // because libc++ on the lane's host provides it transitively; MinGW's libstdc++
 // does not, and dropping it fails the Windows GCC jobs with "'memset' is not a
 // member of 'std'" while every Linux build stays green.
@@ -46,12 +44,10 @@
 
 namespace Stockfish {
 
-// NumaConfig's construction path, out of the header it used to live in.
-//
-// EVERY ONE OF THESE RUNS BEFORE THE FIRST SEARCH. The two member templates
-// below are instantiated at exactly one place -- from_system, immediately after
-// them -- so a header was never the right home for them: a template has to be
-// visible where it is INSTANTIATED, not everywhere its class is named.
+// NumaConfig's construction path. Every one of these runs before the first search.
+// The two member templates below are instantiated at exactly one place --
+// from_system, immediately after them -- and a template has to be visible where it
+// is INSTANTIATED, not everywhere its class is named.
 
 NumaConfig::NumaConfig() :
     highestCpuIndex(0),
@@ -555,12 +551,9 @@ std::vector<NumaIndex> NumaConfig::distribute_threads_among_numa_nodes(CpuIndex 
         return ns;
     }
 
-// Every exit below used to be a bare std::exit(EXIT_FAILURE). The engine died
-// in the middle of `setoption name Threads` with no output at all -- on a policy
-// the option layer had just accepted, because from_string reads the string and
-// not the host, so a CPU this process cannot be bound to parses perfectly. What
-// the operator saw was an engine that stopped existing. Say which node and why,
-// and route it through the fatal seam so a host can decide instead of dying.
+// Say which node could not be bound and why. The option layer accepts a policy this
+// can still refuse: from_string reads the string and not the affinity, so a CPU this
+// process cannot be bound to parses perfectly.
 NumaReplicatedAccessToken NumaConfig::bind_current_thread_to_numa_node(NumaIndex n) const {
         const auto fail = [n](const char* what) {
             engine_abort("Failed to bind a thread to NUMA node " + std::to_string(n) + ": " + what
@@ -689,19 +682,14 @@ NumaReplicatedAccessToken NumaConfig::bind_current_thread_to_numa_node(NumaIndex
     }
 
 // A COMPONENT THAT DOES NOT PARSE FAILS THE WHOLE STRING rather than being
-// dropped. Every component used to be optional, so `0,1 2,3` -- a policy with
-// one space in it -- produced {0,1,3} and reported nothing, and the caller had
-// no way to distinguish that from the policy the user typed. `from_string`
-// already owns a "keeping previous config" path for a string it cannot read;
-// this is what lets a half-readable one reach it. The sysfs callers keep the
-// lenient reading, spelled at their call sites.
+// dropped: dropping it would read `0,1 2,3` -- a policy with one space in it -- as
+// {0,1,3}, and nothing would tell the caller. The sysfs callers keep the lenient
+// reading, spelled at their call sites.
 std::optional<std::vector<usize>> NumaConfig::indices_from_shortened_string(const std::string& s) {
-        // The range branch bounded how many indices a `first-last` expands to
-        // and nothing bounded how LARGE one is. Every index becomes
-        // highestCpuIndex, which sizes the CPU_ALLOC that binding a thread then
-        // CPU_ZERO_S's in full: `NumaPolicy 2000000000` made the engine resident
-        // in 183 MB it never reads, `4000000000` in 427 MB, and the growth is
-        // exactly highestCpuIndex/8 -- a 21-character line asks for 12.5 GB.
+        // Bound how LARGE an index is, as MaxIndices below bounds how many a range
+        // expands to. Every index becomes highestCpuIndex, which sizes the CPU_ALLOC
+        // that binding a thread then clears in full: a 21-character policy would ask
+        // for gigabytes.
         // The ceiling is the one get_process_affinity already reads the system
         // with, so an index refused here is one no affinity mask on this host
         // could have carried.

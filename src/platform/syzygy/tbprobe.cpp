@@ -162,12 +162,11 @@ constexpr Value WDL_to_value[] = {-VALUE_TB, VALUE_DRAW - 2, VALUE_DRAW, VALUE_D
 // the u16), and it is constexpr and needs no builtin, so no #ifdef decides which
 // compiler gets the fast one.
 //
-// The previous spelling swapped IN PLACE through `u8* c = (u8*) &x`, and taking
-// a local's address is three costs at once in decompress_pairs' refill: gcc
-// vectorises the two-iteration u32 case into vmovd/vpshufb/vmovd and pins the
-// shuffle mask in a register for the loop, and leaves the four-iteration u64
-// case a byte-at-a-time loop over a stack slot, in the hottest function a
-// probing search has.
+// Do not swap IN PLACE through `u8* c = (u8*) &x`. Taking a local's address costs
+// three times over in decompress_pairs' refill, the hottest function a probing
+// search has: gcc vectorises the two-iteration u32 case into
+// vmovd/vpshufb/vmovd, pins the shuffle mask in a register for the loop, and
+// leaves the four-iteration u64 case a byte-at-a-time loop over a stack slot.
 template<typename T>
 constexpr T byteswap(T v) {
     static_assert(std::is_unsigned_v<T>, "Argument of byteswap not unsigned");
@@ -762,13 +761,10 @@ class TBTables {
     }
 
     void info() const {
-        // Through the engine's output-sink seam, not the CLI's sync_cout. This
-        // was the second and last platform -> shell include, and it is one
-        // `info string` -- the shell's registered sink IS sync_cout, so the
-        // synchronisation this used to get directly it now gets through the
-        // seam. Reached only from Tablebases::init, long after engine.cpp
-        // registers the sink, and the default prints unsynchronised rather than
-        // discarding if it somehow is not.
+        // Through the engine's output-sink seam, not the CLI's sync_cout, which
+        // platform may not include. The shell's registered sink IS sync_cout, so
+        // the line is synchronised. Reached only from Tablebases::init, long
+        // after engine.cpp registers the sink.
         std::ostringstream ss;
         ss << "info string Found " << foundWDLFiles << " WDL and " << foundDTZFiles
            << " DTZ tablebase files (up to " << MaxCardinality << "-man).";
@@ -934,12 +930,11 @@ int decompress_pairs(PairsData* d, u64 idx) {
     u64 buf64 = (u8*) (ptr + 2) <= d->dataEnd ? number<u64, BigEndian>(ptr) : 0;
     ptr += 2;
 
-    // ONE LIVE POINTER, NOT TWO. The refill below used to bound `ptr + 1`
-    // against d->dataEnd, which needs the current pointer AND the next one live
-    // together across the whole decoder -- gcc kept both and copied between
-    // them every iteration. Naming the last address a 4-byte read may start at
-    // bounds the same span with one, and `limit` is loop-invariant where
-    // `ptr + 1` is not.
+    // ONE LIVE POINTER, NOT TWO. Bounding `ptr + 1` against d->dataEnd needs the
+    // current pointer AND the next one live together across the whole decoder, and
+    // gcc copies between them every iteration. Naming the last address a 4-byte
+    // read may start at bounds the same span with one, and `limit` is
+    // loop-invariant where `ptr + 1` is not.
     //
     // The subtraction cannot leave the mapping: set_sizes() refuses a
     // sizeofBlock below 4, so dataEnd is at least one u32 above d->data for any
@@ -981,11 +976,9 @@ int decompress_pairs(PairsData* d, u64 idx) {
         sym = Sym(d->symBaseOf[len] + Sym(buf64 >> d->shiftOf[len]));
 
         // `sym` IS INSIDE THE ALPHABET AND NOTHING HERE HAS TO SAY SO. Both
-        // terms above are file data, so this used to be masked with
-        // SymCount - 1 per symbol decoded; set_sizes() now refuses a table
-        // whose base64[]/lowestSym[] pair could name a symbol outside
-        // symlen[]'s domain, which is the same guarantee derived once per
-        // table opened instead of once per symbol.
+        // terms above are file data, and set_sizes() refuses a table whose
+        // base64[]/lowestSym[] pair could name a symbol outside symlen[]'s
+        // domain, so no mask with SymCount - 1 is needed per symbol decoded.
         //
         // The mask was one `and`, and it cost 3 instructions in this loop and
         // one more per iteration besides: gcc needed the value both masked to
@@ -2421,14 +2414,11 @@ bool Tablebases::root_probe_wdl(Position& pos, Search::RootMoves& rootMoves, Rul
     {
         pos.do_move(m.pv[0]);
 
-        // `rule50` is the option and this test used to ignore it. root_probe
-        // above spells the same draw test as `(rule50 && pos.is_draw(1)) ||
-        // pos.is_repetition(1)`; here every root move became WDLDraw once the
-        // halfmove clock crossed 99, so with Syzygy50MoveRule off -- the setting
-        // that says the clock does not end the game -- a won position was ranked
-        // and scored as drawn, and rank_root_moves then zeroed the cardinality
-        // and stopped probing during the search. A repetition is a draw under
-        // either setting, which is why only the clock half takes the flag.
+        // Only the clock half takes `rule50`, the option: a repetition is a draw
+        // under either setting. Ignoring it here would, with Syzygy50MoveRule off,
+        // rank a won position as drawn once the halfmove clock crossed 99, and
+        // rank_root_moves would then zero the cardinality and stop probing during
+        // the search. root_probe above spells the same test.
         if ((rule50 == Rule50::Apply && pos.is_draw(1)) || pos.is_repetition(1))
             wdl = WDLDraw;
         else

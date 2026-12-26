@@ -199,13 +199,11 @@ Search::LimitsType UCIEngine::parse_limits(std::istream& is,
 
     limits.startTime = now();  // The search starts as early as possible
 
-    // A clock arrives as a signed TimePoint straight off the wire and used to
-    // reach timeman.cpp's arithmetic unvalidated. `go wtime -50000000000
-    // btime 1000` is a signed overflow inside timeman.cpp, and so is
-    // `go wtime 4000000000000000000 winc 4000000000000000000 btime 1000`.
-    // Neither is a defect in the arithmetic: it is asked to hold a number the
-    // protocol never had a right to send. Bound it where it enters, which is
-    // the only place that knows it came from outside.
+    // A clock arrives as a signed TimePoint straight off the wire. Unbounded,
+    // `go wtime -50000000000 btime 1000` is a signed overflow inside timeman.cpp,
+    // and so is `go wtime 4000000000000000000 winc 4000000000000000000 btime 1000`.
+    // Bound it where it enters, which is the only place that knows it came from
+    // outside.
     //
     // The bound is 1e12 ms -- about 31 years, past any real time control, and
     // far enough below the top that every product timeman forms stays inside a
@@ -214,10 +212,9 @@ Search::LimitsType UCIEngine::parse_limits(std::istream& is,
 
     // The counts are not clocks and they reach arithmetic of their own.
     // `movestogo` is carried into timeman as std::min(movestogo, 50) and then
-    // used as `mtg - 1`, so a negative one is a signed overflow -- and the
-    // engine played its move at depth 1 on a full clock. `mate` is compared as
-    // `2 * limits.mate`, so 2147483647 wraps to -2, the stop condition never
-    // fires, and `go mate 2147483647` searched on past a mate it had at depth 1.
+    // used as `mtg - 1`, so a negative one is a signed overflow. `mate` is compared
+    // as `2 * limits.mate`, so 2147483647 wraps to -2 and the stop condition never
+    // fires.
     // Neither number means anything below zero. Both are bounded where they
     // enter rather than where they overflow, as the clocks above already are.
     auto read_count = [&](int& dst, const char* what, int hi) {

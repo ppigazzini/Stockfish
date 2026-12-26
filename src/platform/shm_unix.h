@@ -555,11 +555,10 @@ class SharedMemory {
                 if (!memfd.is_valid())
                     return false;
 #else
-                // In the per-user root, not in /tmp directly. This arm runs
-                // where memfd_create does not exist, and it used to name a
-                // world-readable directory for a file holding the whole
-                // network; shared_dir_ is already the 0700 directory owned by
-                // this uid that every other path here uses.
+                // In the per-user root, not in /tmp directly, which is
+                // world-readable. This arm runs where memfd_create does not
+                // exist; shared_dir_ is the 0700 directory owned by this uid
+                // that every other path here uses.
                 const std::string tmpl = shared_dir_ + "/replicated_data.XXXXXX";
                 char              temp_path[PATH_MAX];
                 if (tmpl.size() >= PATH_MAX)

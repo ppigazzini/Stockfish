@@ -138,10 +138,9 @@ void AccumulatorStack::evaluate(const Position&           pos,
     }
 
     // The `#ifndef` is not redundant beside the `assert`. Without it the shipping
-    // translation unit gains one null statement where the assert used to be, and
-    // the neutrality of this file has to be argued; with it, `-E -P` under
-    // `-DNDEBUG` is BYTE-IDENTICAL to the file before the law, which is a proof
-    // and needs no grid. docs/performance.md step 5 is the rule this follows.
+    // translation unit carries a null statement where the assert expands to nothing;
+    // with it, `-E -P` under `-DNDEBUG` is byte-identical to a file without the law,
+    // so its cost needs no measurement. docs/performance.md step 5.
 #ifndef NDEBUG
     assert(accumulator_law_holds(pos, featureTransformer, latest(), cache));
 #endif
@@ -813,15 +812,9 @@ sf_always_inline Tile apply_combined_features(IndexType                         
 // and +0.6758% under PGO. Grouping only added with removed, two objects instead of one,
 // costs 158,922,544 -- the same, so it is the aggregate and not its size.
 //
-// The #else branch expands to the tokens clang compiled before, so its translation unit is
-// unchanged across this commit:
-//
-//   clang++ -DNDEBUG -DIS_64BIT -DUSE_AVX2 -DUSE_SSE41 -DUSE_SSSE3 -DUSE_SSE2
-//           -DUSE_POPCNT -DARCH=x86-64-avx2 -std=c++17 -E -P
-//           engine/nnue/nnue_accumulator.cpp | tr -s '[:space:]' ' ' | md5sum
-//
-// The macros carry their own semicolons where they stand for a declaration, because a
-// trailing one at the use site would be a token the #else branch did not have.
+// The #else branch expands to the four separate lists. The macros carry their own
+// semicolons where they stand for a declaration, because a trailing one at the use site
+// would be a token that branch does not have.
 #if defined(__GNUC__) && !defined(__clang__)
 
 struct ChangedFeatures {

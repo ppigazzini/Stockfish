@@ -426,27 +426,21 @@ class Worker {
     void ensure_network_replicated(const Eval::NNUE::Network& net);
 
     // Hand this worker a root position, and reset the per-search counters that
-    // go with it. Public, and the trade is worth stating: it is a wider door
-    // than the `friend class Stockfish::ThreadPool` it replaced -- anyone may
-    // call it now, where only the pool could before -- and a far narrower one,
-    // because friendship granted every private member of this class forever and
-    // this grants one operation. It is also the only form a gate can see: a
-    // forward declaration emits no symbol, so depcheck, linkcheck and
-    // enginelink were all structurally blind to that friendship.
+    // go with it. Public rather than reached by a friend: friendship grants every
+    // private member, and a forward declaration emits no symbol, so linkcheck and
+    // enginelink cannot see one.
     void set_root(const RootSetup& setup);
 
-    // The three reads the pool did through friendship. Named for the WorkerSet
-    // seam they implement -- `nodes_searched` and `tb_hits` are that seam's own
-    // words -- so the host aggregates over an interface rather than over this
-    // class's private layout.
+    // Named for the WorkerSet seam they implement, so the host aggregates over an
+    // interface rather than over this class's private layout.
     u64 nodes_searched() const { return u64(nodes); }
     u64 tb_hits() const { return u64(tbHits); }
 
     // The headless entry reads its result here once the search is over.
     const RootMoves& root_moves() const { return rootMoves; }
 
-    // Only the main thread has a real one; the assert is the contract and
-    // NDEBUG deletes it, which is B13.4's subject rather than this commit's.
+    // Only the main thread has a real one. The assert is the contract, and NDEBUG
+    // deletes it.
     SearchManager* main_manager() const {
         assert(threadIdx == 0);
         assert(manager.get() != nullptr);

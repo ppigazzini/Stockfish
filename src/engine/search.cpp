@@ -520,8 +520,6 @@ Search::Worker* Search::best_worker(const std::vector<Search::Worker*>& workers)
     return bestWorker;
 }
 
-// The field-for-field root install the pool used to perform through friendship.
-//
 // The root position arrives by copy, board and state history together. A FEN
 // round trip would parse a board the source already holds and recompute a
 // current state -- keys, checkers, blockers, pinners, check squares, material
@@ -1066,15 +1064,13 @@ void Search::Worker::clear() {
         for (auto& h : to)
             h.fill(5);
 
-    // continuationHistory is a REFERENCE to the block SharedHistories owns, so
-    // every worker on the node used to fill the same 8 MiB -- N times, in
-    // parallel, to the same values. Fill one slice of it instead.
+    // continuationHistory is a REFERENCE to the block SharedHistories owns, and
+    // every worker on the node shares it. Fill one slice of it, not all 8 MiB.
     //
-    // The single-worker case is written out separately and unchanged on
-    // purpose. It is the only one `bench` takes, so it is the only one the
-    // instruction gates and the PGO profile see, and a slice computed for a
-    // total of one is arithmetic with a known answer that still costs: the
-    // sliced form measured +0.0417% under gcc PGO against this one.
+    // The single-worker case is written out separately on purpose. It is the
+    // only one `bench` takes, so it is the only one the instruction gates and the
+    // PGO profile see, and the sliced form measured +0.0417% under gcc PGO against
+    // this one.
     if (numaTotal == 1)
     {
         for (InCheck inCheck : {InCheck::No, InCheck::Yes})

@@ -970,10 +970,8 @@ ExtMove* MovePicker::score([[maybe_unused]] const Move* const src, const isize n
 // buffer in the frame and no move to copy; at avx512icl the packed splat needs
 // a Move list, and MoveList<> supplies one that is then copied in.
 //
-// Forced inline because naming the arms is not meant to move them. Left to the
-// inliner gcc keeps all three out of line at avx512icl -- 8,110 bytes taken out
-// of the generate_stage() that had held them, and a call added to every
-// generating stage on the one tier this commit is otherwise inert on.
+// Forced inline: left to the inliner, gcc keeps all three arms out of line at
+// avx512icl, which adds a call to every generating stage.
 template<GenType Type, SliderCacheMode CM>
 sf_always_inline ExtMove* MovePicker::gen_and_score() {
 

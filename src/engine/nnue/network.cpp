@@ -260,13 +260,11 @@ NnueEvalTrace Network::trace_evaluate(const Position&    pos,
 // read_parameters loads each section straight into the live object and checks
 // that section's hash afterwards, so a file with a well-formed FeatureTransformer
 // and a wrong later section leaves the live net half this file and half the last
-// one. evalFile.current was left naming the net that used to be there, and that
-// is the record everything downstream trusts: verify() compares it against the
-// option and passes, and load() skips a path equal to it -- so re-selecting the
-// net the engine says it has was a silent no-op and the engine went on
-// evaluating with the wreck. Clearing it makes the record true. The engine then
-// either reloads on the next selection or refuses to search, which are the two
-// states this seam already knows how to be in.
+// one. Clear evalFile.current, the record everything downstream trusts: verify()
+// compares it against the option, and load() skips a path equal to it, so a
+// record still naming the overwritten net would let the engine evaluate with the
+// wreck and make re-selecting that net a silent no-op. Cleared, the engine either
+// reloads on the next selection or refuses to search.
 void Network::load_external(const fs::path& dir, const fs::path& evalfilePath, EvalFile& evalFile) {
     std::ifstream stream(dir / evalfilePath, std::ios::binary);
     if (!stream)

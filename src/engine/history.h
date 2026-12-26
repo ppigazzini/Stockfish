@@ -333,9 +333,9 @@ enum class HistoryBankIndex : usize {
 // SharedHistories sizes both its tables as a multiple of the count and indexes
 // them by masking a key with `size - 1`, which selects a row inside the array
 // only while the size is a power of two. Any other count masks to an index the
-// array does not hold -- and an assert used to be the only thing that said so,
-// in a build that does not ship. The constructor takes this instead, and the
-// only way to make one is to round.
+// array does not hold, and an assert would say so only in a build that does not
+// ship. The constructor takes this instead, and the only way to make one is to
+// round.
 class PowerOfTwo {
    public:
     static constexpr PowerOfTwo ceil(usize count) {
@@ -359,9 +359,7 @@ class PowerOfTwo {
 // above. The host groups to keep a bank off a remote node; the engine holds the
 // bank and never asks what the grouping meant.
 //
-// The count has to be a power of two, and PowerOfTwo above is what says so --
-// this used to be a comment in capitals over a parameter that took any usize,
-// with an assert underneath it that -DNDEBUG removes.
+// The count has to be a power of two, and PowerOfTwo above is what says so.
 struct SharedHistories {
     explicit SharedHistories(PowerOfTwo threadCount) :
         correctionHistory(threadCount),

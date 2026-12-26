@@ -148,10 +148,8 @@ void Thread::idle_loop() {
 Search::SearchManager* ThreadPool::main_manager() { return main_thread()->worker->main_manager(); }
 
 // Two explicit loops rather than one `accumulate` over a pointer-to-member.
-// The counters became private with the ThreadPool friendship, so the aggregation
-// now reads them through Worker's accessors -- and a POINTER to one of those is
-// a runtime value the compiler need not devirtualise, where a direct call
-// inlines to the same relaxed load the member access was. nodes_searched() is
+// A POINTER to one of Worker's accessors is a runtime value the compiler need not
+// devirtualise, where a direct call inlines to a relaxed load. nodes_searched() is
 // reached from check_time, which runs once in every 512 nodes and then loops
 // over every thread, so this is not a path to hand an indirect call.
 u64 ThreadPool::nodes_searched() const {
@@ -321,8 +319,6 @@ void ThreadPool::start_thinking(const SearchOptions&  options,
     Search::RootMoves rootMoves;
 
     // Already resolved by the shell, under the same wait this call sits behind.
-    // Until 2026-08-17 these were UCI tokens and this loop parsed them, which is
-    // why the runtime included the CLI's header to start a search.
     for (const auto& move : limits.searchmoves)
         rootMoves.emplace_back(move);
 
@@ -338,16 +334,14 @@ void ThreadPool::start_thinking(const SearchOptions&  options,
     // function.
     const Search::RootSetup setup{&limits, &rootMoves, &pos, &tbConfig};
 
-    // Every worker's root is installed from THIS thread. Handing each one a job
-    // instead cost two voluntary context switches per worker per `go` -- the
-    // wake that ran it and the park that ended it -- serialised on the move
-    // latency path before the first node, and bought nothing: set_root only
-    // writes storage the worker already owns.
+    // Install every worker's root from THIS thread. Handing each one a job costs
+    // two voluntary context switches per worker per `go`, serialised on the move
+    // latency path before the first node, and buys nothing: set_root only writes
+    // storage the worker already owns.
     //
-    // The wait is the precondition run_custom_job used to supply, kept for it
-    // and for nothing else: it proves every worker is parked in idle_loop, so
-    // no thread is reading what is written below. Already satisfied and
-    // uncontended, it is a mutex acquire rather than a sleep.
+    // The wait proves every worker is parked in idle_loop, so no thread is reading
+    // what is written below. Already satisfied and uncontended, it is a mutex
+    // acquire rather than a sleep.
     //
     // What publishes these writes is the start_searching() at the end. Its
     // run_custom_job stores under the main thread's mutex, idle_loop loads

@@ -67,10 +67,9 @@ struct Context {
 
 Context* context() {
     // A function-local static with a dynamic initialiser, so the compiler emits
-    // the thread-safe guard. The previous shape -- a null pointer tested and
-    // then assigned -- was constant-initialised, which gets NO guard: two
-    // callers could both see null and both construct, leaking one Context and
-    // leaving each holding a different Worker. Never destroyed, deliberately:
+    // the thread-safe guard. A null pointer tested and then assigned is
+    // constant-initialised and gets none: two callers could both see null and both
+    // construct, each holding a different Worker. Never destroyed, deliberately:
     // the Worker owns arena memory whose allocator the host may already have
     // torn down by the time static destructors run.
     static Context* ctx = [] {

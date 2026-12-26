@@ -453,16 +453,10 @@ BenchmarkSetup setup_benchmark(std::istream& is) {
     static constexpr int DEFAULT_DURATION_S = 150;
 
     // `desiredTimeS * 1000` and `TT_SIZE_PER_THREAD * threads` are both done
-    // below on a number a user typed, and both used to be done in `int`.
-    // `speedtest 4 128 2147484` overflowed the first, made timeScaleFactor
-    // negative and handed every `go movetime` a negative argument -- a run that
-    // asked for 2147484 seconds finished in 5.47. `speedtest 100000000`
-    // overflowed the second to -84901888, which was emitted as
-    // `setoption name Hash value -84901888`, rejected by the option layer, and
-    // the run then measured whatever Hash happened to be set.
-    //
-    // So each input is clamped, and the clamp is reported: a silently corrected
-    // number is the same failure in a nicer disguise.
+    // below on a number a user typed, and either can overflow an `int`: the first
+    // then hands every `go movetime` a negative argument, the second emits a
+    // negative Hash that the option layer rejects, and the run measures whatever
+    // Hash happened to be set. So clamp each input, and report the clamp.
     //
     // THE THREAD CEILING IS WHAT THE HOST HAS, NOT WHAT `Threads` ACCEPTS.
     // `Threads` ranges to max(1024, 4 * cores), so a four-figure thread count is
