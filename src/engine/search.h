@@ -310,10 +310,7 @@ class SearchManager {
     // which a byte that is neither 0 nor 1 is undefined behaviour rather than a
     // wrong answer.
     //
-    // Two members carry none. iterValue needs none because
-    // iterative_deepening() fills it before the first read.
-    //
-    // `tm` is a class and gets its default constructor, which is enough only
+    // `tm` carries none: it gets its default constructor, which is enough only
     // because TimeManagement now carries its own initialisers -- it did not,
     // and `go wtime 0 btime N` read two budgets out of storage no search had
     // written. That fix belongs there and not here: the members are private, so
@@ -342,9 +339,8 @@ class SearchManager {
     TimePoint        lastInfoTime = 0;
     std::atomic_bool ponder       = false;
 
-    std::array<Value, 4> iterValue;
+    std::array<Value, 4> iterValue                = {};
     double               previousTimeReduction    = 0.85;
-    Value                bestPreviousScore        = VALUE_INFINITE;
     Value                bestPreviousAverageScore = VALUE_INFINITE;
     bool                 stopOnPonderhit          = false;
 

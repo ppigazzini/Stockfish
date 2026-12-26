@@ -316,16 +316,17 @@ load, and `Worker::evaluate` cannot be reached before then.
 
 **`SearchManager` is valid the moment it exists.** Its constructor binds only `updates`, so every
 other member carries an initial value in the declaration: `originalTimeAdjust`, `callsCnt`,
-`lastInfoTime`, `ponder`, `previousTimeReduction`, `bestPreviousScore`, `bestPreviousAverageScore`,
+`lastInfoTime`, `ponder`, `iterValue`, `previousTimeReduction`, `bestPreviousAverageScore`,
 `stopOnPonderhit`.
 
 ```sh
 sed -n '/^class SearchManager/,/^};/p' src/engine/search.h | grep -nE '^ *[A-Za-z].*;'
 ```
 
-Two members carry none, for different reasons. `iterValue` needs none: `iterative_deepening` fills
-it with `bestPreviousScore` or `VALUE_ZERO` before the first read. `tm` is a class and gets its
-default constructor, which is enough **only because `TimeManagement` carries its own initialisers**
+`iterValue` is read before a search writes it: `fallingEval` compares the first iterations with the
+score `start_searching` left there at the end of the previous search, or with the zeros of a new game.
+`tm` carries none. It is a class and gets its default constructor, which is enough **only because
+`TimeManagement` carries its own initialisers**
 -- `startTime`, `availableNodes`, `useNodesTime`, and `optimumTime` and `maximumTime` at `NoBound`.
 Leave the scalars to the caller and a manager searched without `ThreadPool::start_thinking` reads
 indeterminate storage; `ponder` is a `std::atomic_bool`, for which a byte that is neither 0 nor 1 is

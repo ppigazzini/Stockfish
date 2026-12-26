@@ -614,7 +614,7 @@ void Search::Worker::start_searching() {
                 bestThread = best_worker(all);
         }
 
-    main_manager()->bestPreviousScore        = bestThread->rootMoves[0].score;
+    main_manager()->iterValue.fill(bestThread->rootMoves[0].score);
     main_manager()->bestPreviousAverageScore = bestThread->rootMoves[0].averageScore;
 
     if (bestThread->rootMoves[0].pv.size() == 1
@@ -668,14 +668,6 @@ bool Search::Worker::iterative_deepening() {
         (ss + i)->ply = i;
 
     ss->pv = &pv;
-
-    if (mainThread)
-    {
-        if (mainThread->bestPreviousScore == VALUE_INFINITE)
-            mainThread->iterValue.fill(VALUE_ZERO);
-        else
-            mainThread->iterValue.fill(mainThread->bestPreviousScore);
-    }
 
     usize multiPV = options.multiPV;
     Skill skill(options.skillLevel, options.limitStrength ? options.elo : 0);
@@ -2631,7 +2623,7 @@ void SearchManager::clear() {
     bestPreviousAverageScore = VALUE_INFINITE;
     previousTimeReduction    = 0.85;
 
-    bestPreviousScore  = VALUE_INFINITE;
+    iterValue.fill(VALUE_ZERO);
     originalTimeAdjust = -1;
     tm.clear();
 }
