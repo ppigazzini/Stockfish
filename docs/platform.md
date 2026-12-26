@@ -338,8 +338,8 @@ caller's**, and each answers differently because the right answer differs:
 
 | caller | what a failed spawn does |
 |---|---|
-| `Thread::Thread` | prints `Failed to create search thread` and exits -- nothing else can clear the caller's `searching` flag, so its own `wait_for_search_finished()` would block forever, silently, on the thread that would have read the `quit` |
-| `NumaConfig::execute_on_numa_node` | prints and exits, for the same reason: the work the thread was to do is the caller's next statement |
+| `Thread::Thread` | ends through `engine_abort` with `Failed to create search thread` -- nothing else can clear the caller's `searching` flag, so its own `wait_for_search_finished()` would block forever, silently, on the thread that would have read the `quit` |
+| `NumaConfig::execute_on_numa_node` | says so and ends, for the same reason: the work the thread was to do is the caller's next statement |
 | `SharedMemory::open` | returns false, which is what `SharedMemoryBackendFallback` exists for -- a host that will not hand out a thread degrades to local allocation rather than ending the process |
 | `get_process_affinity`, `_WIN64` only | does not check, and reads whatever the empty affinity set produces |
 

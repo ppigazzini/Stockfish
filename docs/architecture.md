@@ -358,6 +358,9 @@ List them, and read which ones take a `buf`:
 git grep -n 'engine_abort(' -- src | grep -v 'engine/fatal'
 ```
 
+The affinity reads in `numa.h` run during static initialisation, before a host can register a handler,
+so there the default always answers: it prints the reason and exits.
+
 A default must fail in one of three ways, and which one is a property of the service:
 
 - **Same answer, slower.** The parallel-for runs the work inline; the clock still tells the

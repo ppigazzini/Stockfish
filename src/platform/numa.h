@@ -27,10 +27,8 @@
 // dropping it fails the Windows GCC jobs with "'memset' is not a member of
 // 'std'" while every Linux build stays green. assert comes from the <assert.h>
 // this header already carries.
-#include <cstdlib>
 #include <cstring>  // IWYU pragma: keep
 #include <functional>
-#include <iostream>
 // Kept: std::inserter is used only by get_combined() inside the _WIN64 block
 // below, so a Linux analyze lane compiles no use of it and asks for a removal.
 // Upstream 86433ca7 reports the deletion failing four translation units at once
@@ -87,6 +85,7 @@ using GetThreadSelectedCpuSetMasks_t = BOOL (*)(HANDLE, PGROUP_AFFINITY, USHORT,
 #include <assert.h>
 #include <optional>
 #include "../engine/basetypes.h"
+#include "../engine/fatal.h"
 // Kept: align_ptr_up and std::memset are used below only inside the _WIN64
 // blocks, which a Linux analyze lane never compiles. align_ptr_up is declared
 // in no other header, so dropping this is an undeclared-identifier error on
@@ -443,7 +442,7 @@ inline std::set<CpuIndex> get_process_affinity() {
 
     cpu_set_t* mask = CPU_ALLOC(MaxNumCpus);
     if (mask == nullptr)
-        std::exit(EXIT_FAILURE);
+        engine_abort("Failed to allocate the processor affinity mask.");
 
     const usize masksize = CPU_ALLOC_SIZE(MaxNumCpus);
 
@@ -454,7 +453,7 @@ inline std::set<CpuIndex> get_process_affinity() {
     if (status != 0)
     {
         CPU_FREE(mask);
-        std::exit(EXIT_FAILURE);
+        engine_abort("Failed to read the processor affinity.");
     }
 
     for (CpuIndex c = 0; c < MaxNumCpus; ++c)
@@ -604,10 +603,7 @@ class NumaConfig {
         });
 
         if (!th.joinable())
-        {
-            std::cerr << "Failed to execute function on NUMA node\n";
-            std::exit(EXIT_FAILURE);
-        }
+            engine_abort("Failed to execute function on NUMA node");
 
         th.join();
     }
@@ -896,7 +892,7 @@ class NumaReplicationContext {
     ~NumaReplicationContext() {
         // The context must outlive replicated objects
         if (!trackedReplicatedObjects.empty())
-            std::exit(EXIT_FAILURE);
+            engine_abort("A NUMA-replicated object outlived its context.");
     }
 
     void attach(NumaReplicatedBase* obj) {

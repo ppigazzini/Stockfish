@@ -20,14 +20,13 @@
 
 #include <algorithm>
 #include <cassert>
-#include <cstdlib>
-#include <iostream>
 #include <map>
 #include <memory>
 #include <string>
 #include <unordered_set>
 #include <utility>
 
+#include "../engine/fatal.h"
 #include "../engine/history.h"
 #include "../engine/search_limits.h"
 #include "memory.h"
@@ -59,10 +58,7 @@ Thread::Thread(Search::SharedState&                   sharedState,
       create_native_thread(NativeThreadOptions{}.setLargeStack(true), &Thread::idle_loop, this)) {
 
     if (!stdThread.joinable())
-    {
-        std::cerr << "Failed to create search thread\n";
-        std::exit(EXIT_FAILURE);
-    }
+        engine_abort("Failed to create search thread");
 
     wait_for_search_finished();
 
