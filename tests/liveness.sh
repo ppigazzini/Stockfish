@@ -74,7 +74,7 @@ echo
 echo "== a command that mutates state a worker holds, sent mid-search =="
 run_case "defect 3   setoption during go infinite"  "go infinite" "setoption name Hash value 32"
 run_case "defect 3b  a numa policy, same shape"     "go infinite" "setoption name NumaPolicy value none"
-run_case "defect 4   export_net under live workers" "go infinite" "export_net /tmp/liveness_net.nnue"
+run_case "defect 4   export_net under live workers" "go infinite" "export_net /dev/null"
 
 echo
 echo "== a search whose own limit is the defect =="
@@ -84,8 +84,6 @@ echo
 echo "== a critical error raised while workers are inside a probe =="
 run_case "defect 30  SyzygyPath set mid-search"     "go infinite" \
          "setoption name SyzygyPath value $TB" yes
-
-rm -f /tmp/liveness_net.nnue
 
 echo
 echo "liveness: $PASSED answered, $SKIPPED skipped, $((FAIL ? 1 : 0)) hung"
