@@ -52,6 +52,9 @@ target-version = "py310"
 src = ["tests"]
 # House style wraps prose-heavy tool comments at ~100, not ruff's default 88.
 line-length = 100
+# Upstream's file, in upstream's style at 88 columns: a reformat here is a conflict at every
+# sync that touches it.
+extend-exclude = ["scripts/pyshbench.py"]
 
 [tool.ruff.lint]
 # A curated GATING set, deliberately not ALL: these are operator tools, so print

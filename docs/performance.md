@@ -377,6 +377,12 @@ than reporting the median as a result. On a box doing anything else at the same 
 the expected outcome for a change of the size a refactor makes -- which is why the instruction
 axis exists.
 
+`scripts/pyshbench.py <base> <test>` is upstream's script for the same axis, on two binaries already
+built. It pins each engine to cores of its own, swaps the two core sets from run to run, and stops
+when the 95% interval of the speedup is narrow enough (`--ci-target`), or at `--max-runs` or
+`--max-time`. It is a report: it exits 0 for any speedup, and a node count that differs between the two
+is a note at the end where `npsab.sh` refuses.
+
 ## `tests/npsthreads.sh`
 
 How the two revisions SCALE, across thread counts.

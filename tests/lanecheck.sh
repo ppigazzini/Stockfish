@@ -38,6 +38,7 @@ EXCUSED=(
   "npsab.sh	wall-clock A/B; a hosted runner is not an idle box, so a ratio measured there is noise"
   "ltcab.sh	a warm game replayed at depth; it wants an idle box for its wall clock and its counter columns, and one depth-20 replay is 34.6 M nodes per side per round -- a hosted runner measures the hypervisor and times out"
   "ltcreplay.py	the replay driver ltcab.sh invokes, and the node-clock instrument, rather than a gate run on its own"
+  "pyshbench.py	wall-clock A/B of two built binaries, as npsab.sh is; a ratio from a hosted runner is noise"
   "npsthreads.sh	thread scaling; it needs an idle box AND real cores, and a hosted runner has two shared vCPUs -- a scaling curve measured there describes the hypervisor"
   "testing.py	a harness imported by instrumented.py rather than a gate"
   "get_native_properties.sh	invoked by the Makefile, not by a workflow"
@@ -283,7 +284,7 @@ CORPUS=$(dispatch_corpus)
 
 echo
 echo "== gates and their dispatch =="
-for g in tests/*.sh tests/*.py scripts/*.sh; do
+for g in tests/*.sh tests/*.py scripts/*.sh scripts/*.py; do
     [ -e "$g" ] || continue
     n=$(basename "$g")
     if dispatched "$n"; then

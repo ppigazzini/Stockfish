@@ -99,7 +99,7 @@ else echo "  ok (current signature $BENCH appears in no page)"; fi
 # A gate nobody can discover is a gate nobody runs.
 head_check "4. every gate in tests/ and scripts/ is named by some page"
 missing=0
-for g in tests/*.sh tests/*.py scripts/*.sh; do
+for g in tests/*.sh tests/*.py scripts/*.sh scripts/*.py; do
     [ -e "$g" ] || continue
     b=$(basename "$g")
     if ! grep -qlF "$b" "${exists_pages[@]}" >/dev/null 2>&1; then
@@ -315,6 +315,7 @@ NOT_A_GATE=(
     "upstream_oracle.sh  builds the binary the comparisons use as upstream; it compares nothing"
     "oracle_profile.sh  the profile perfdecomp.sh reads for its base; it compares nothing"
     "oracle_counters.py  a report: it exits 0 for any ratio"
+    "pyshbench.py      a report: it exits 0 for any speedup"
 )
 
 # Emit `gate<TAB>page` for every row of a page's gates table; an empty page
@@ -380,7 +381,7 @@ excused_gate() {
     return 1
 }
 missing=0
-for f in tests/*.sh tests/*.py scripts/*.sh; do
+for f in tests/*.sh tests/*.py scripts/*.sh scripts/*.py; do
     [ -f "$f" ] || continue
     g=${f##*/}
     excused_gate "$g" && continue
