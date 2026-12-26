@@ -50,6 +50,10 @@
 
 namespace Stockfish {
 
+namespace Search {
+struct LimitsType;
+}
+
 // The range the `Hash` option accepts. Declared here rather than left private
 // to engine.cpp because shell/benchmark.cpp derives a Hash from what a user
 // typed and then emits it as a setoption line: a value outside this range is

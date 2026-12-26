@@ -22,7 +22,7 @@
 #include <cassert>
 #include <cmath>
 
-#include "search.h"
+#include "search_limits.h"
 #include "searchoptions.h"
 #include "types.h"
 

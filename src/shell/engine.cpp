@@ -37,6 +37,7 @@
 #include <vector>
 
 #include "../engine/evaluate.h"
+#include "../engine/search_limits.h"
 #include "../platform/misc.h"
 #include "../engine/nnue/network.h"
 #include "../engine/nnue/nnue_common.h"

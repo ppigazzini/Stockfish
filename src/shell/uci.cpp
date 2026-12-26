@@ -37,6 +37,7 @@
 #include "engine.h"
 #include "../platform/memory.h"
 #include "../engine/movegen.h"
+#include "../engine/search_limits.h"
 #include "../engine/position.h"
 #include "../engine/score.h"
 #include "../engine/search.h"

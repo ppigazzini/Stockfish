@@ -26,8 +26,8 @@
 #include <vector>
 
 #include "engine.h"
+#include "../engine/search_limits.h"
 #include "../platform/misc.h"
-#include "../engine/search.h"
 #include "../engine/basetypes.h"
 
 namespace Stockfish {
@@ -36,6 +36,9 @@ class Position;
 class Move;
 class Score;
 using Value = int;
+namespace Search {
+struct BestMove;
+}
 
 constexpr auto StartFEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 

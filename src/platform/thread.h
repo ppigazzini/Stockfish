@@ -48,6 +48,9 @@ namespace Eval::NNUE {
 class Network;
 }
 
+namespace Search {
+struct LimitsType;
+}
 
 class Position;
 using Value = int;

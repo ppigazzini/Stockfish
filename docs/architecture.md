@@ -66,6 +66,7 @@ where it is described.
 | `engine/history.h` | the history tables and their update rule | [02](engine-search.md) |
 | `engine/tt.h/.cpp` | the transposition table | [02](engine-search.md) |
 | `engine/timeman.h/.cpp` | the time budget | [02](engine-search.md) |
+| `engine/search_limits.h` | `LimitsType`: what one `go` asks for. Below `search.h` and `timeman.cpp`, which both read it | [02](engine-search.md) |
 | `engine/evaluate.h/.cpp` | the evaluation entry point and its trace | [03](engine-eval.md) |
 | `engine/nnue/` | the network: feature transformer, accumulator, layers, feature sets | [03](engine-eval.md) |
 | `engine/score.h/.cpp` | the reported score, and the win-rate model (`win_rate_model`, `to_cp`) it is built from | [02](engine-search.md) |

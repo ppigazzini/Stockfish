@@ -39,6 +39,7 @@
 #include "basetypes.h"
 #include "tb_source.h"
 #include "clock.h"
+#include "search_limits.h"
 
 namespace Stockfish {
 
@@ -201,36 +202,6 @@ struct RootMove {
 };
 
 using RootMoves = std::vector<RootMove>;
-
-
-// LimitsType struct stores information sent by the caller about the analysis required.
-struct LimitsType {
-
-    // Init explicitly due to broken value-initialization of non POD in MSVC
-    LimitsType() {
-        time[WHITE] = time[BLACK] = inc[WHITE] = inc[BLACK] = npmsec = movetime = startTime =
-          TimePoint(0);
-        movestogo = depth = mate = perft = infinite = 0;
-        nodes                                       = 0;
-        ponderMode                                  = false;
-    }
-
-    bool use_time_management() const { return time[WHITE] || time[BLACK]; }
-
-    // Resolved MOVES, not UCI tokens. The engine's limits type named a wire
-    // format until 2026-08-17, and the cost was structural rather than
-    // cosmetic: the only thing that could turn a token into a move was the
-    // CLI's parser, so platform/thread.cpp had to include shell/uci.h to run
-    // a search. Resolving in the shell removes the last platform -> shell
-    // edge. An unparseable token is dropped where it is parsed, and an empty
-    // list still means "search every legal move".
-    std::vector<Move> searchmoves;
-    TimePoint         time[COLOR_NB], inc[COLOR_NB], npmsec, movetime, startTime;
-    int               movestogo, depth, mate, perft, infinite;
-    u64               nodes;
-    bool              ponderMode;
-};
-
 
 // Bundle the state every Worker in a search shares: the option snapshot, the
 // transposition table, the per-NUMA-node histories, and the two run-control

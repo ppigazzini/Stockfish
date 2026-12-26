@@ -3,7 +3,7 @@
 `src/engine/search.h`, `src/engine/search.cpp`, `src/engine/search_go.h`,
 `src/engine/search_go.cpp`, `src/engine/tt.h`, `src/engine/tt.cpp`, `src/engine/history.h`,
 `src/engine/movepick.h`, `src/engine/movepick.cpp`, `src/engine/timeman.h`,
-`src/engine/timeman.cpp`, `src/engine/score.h`, `src/engine/score.cpp`.
+`src/engine/timeman.cpp`, `src/engine/search_limits.h`, `src/engine/score.h`, `src/engine/score.cpp`.
 
 Alpha-beta with a transposition table, a staged move picker, history-driven ordering and a
 pruning set. Every margin, reduction and bonus named here is a tuned constant: read the value

@@ -1,10 +1,6 @@
 # Includes that close a cycle between components, a component being a `.h` with its
 # `.cpp`. Every edge inside a cycle is here, so a cycle that gains one fails.
 
-# search.h holds a TimeManagement; timeman.cpp takes search.h for LimitsType alone.
-engine/search -> engine/timeman
-engine/timeman -> engine/search
-
 # transform() takes the accumulator stack to bring it up to date before reading it.
 engine/nnue/nnue_accumulator -> engine/nnue/nnue_feature_transformer
 engine/nnue/nnue_feature_transformer -> engine/nnue/nnue_accumulator

@@ -29,6 +29,7 @@
 #include <utility>
 
 #include "../engine/history.h"
+#include "../engine/search_limits.h"
 #include "memory.h"
 #include "../engine/movegen.h"
 #include "../engine/search.h"
