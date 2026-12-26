@@ -28,7 +28,6 @@
 #include <memory>
 #include <string_view>
 #include <vector>
-#include <cstring>
 
 #include "history.h"
 #include "nnue/nnue_accumulator.h"
@@ -89,52 +88,20 @@ struct RootPVMoves: public std::vector<Move> {
     RootPVMoves() { reserve(MAX_PLY); }
 };
 
-struct PVMoves {
-    // The bound and the array it bounds, written once. They were two separate
-    // spellings of MAX_PLY + 1 -- the array's and the assert's -- and nothing
-    // made them agree.
-    static constexpr usize Capacity = MAX_PLY + 1;
-
-    Move  moves[Capacity];
-    usize length = 0;
-
-    Move*       begin() { return moves; }
-    const Move* begin() const { return moves; }
-    Move*       end() { return moves + length; }
-    const Move* end() const { return moves + length; }
-
-    Move&       operator[](usize index) { return moves[index]; }
-    const Move& operator[](usize index) const { return moves[index]; }
-
-    bool  empty() const { return length == 0; }
-    usize size() const { return length; }
-
-    void clear() { length = 0; }
-
-    void push_back(Move move) {
-        assert(length < Capacity);
-        moves[length++] = move;
-    }
-
-    void resize(usize newSize) {
-        assert(newSize <= length);
-        length = newSize;
-    }
-
+struct PVMoves: public ValueList<Move, MAX_PLY + 1> {
     void update(Move move, const PVMoves* childPv) {
-        assert(childPv == nullptr || childPv->size() <= MAX_PLY);
-        length = childPv ? childPv->length : 0;
+        clear();
+        push_back(move);
 
         if (childPv)
-            std::memcpy(moves + 1, childPv->moves, length * sizeof(Move));
-
-        moves[0] = move;
-        ++length;
+            append(childPv->begin(), childPv->end());
     }
 
     PVMoves& operator=(const RootPVMoves& rhs) {
-        length = std::min(rhs.size(), usize(MAX_PLY));
-        std::memcpy(moves, rhs.data(), length * sizeof(Move));
+        const usize newSize = std::min(rhs.size(), usize(MAX_PLY));
+
+        clear();
+        append(rhs.data(), rhs.data() + newSize);
         return *this;
     }
 };

@@ -319,7 +319,7 @@ endgames.
 
 **The line has no length bound.** `RootMove::pv` is a `RootPVMoves`, a `std::vector<Move>` that
 reserves `MAX_PLY` and grows past it, and the position the walk plays on keeps its states in a ring.
-`iterative_deepening` copies a root PV into a `PVMoves`, a fixed `Move[MAX_PLY + 1]`, to follow it in
+`iterative_deepening` copies a root PV into a `PVMoves`, a `ValueList` of `MAX_PLY + 1` moves, to follow it in
 the next iteration; `PVMoves::operator=` takes the first `MAX_PLY` moves, which is as deep as a search
 goes. The walk ends because each move it plays is a best one by DTZ, so a win gets nearer to its next
 zeroing move at every step, and the draw exit takes the one line that has none ahead.
