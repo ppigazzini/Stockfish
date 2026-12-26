@@ -19,7 +19,6 @@
 #include "uci.h"
 
 #include <algorithm>
-#include <cctype>
 #include <chrono>
 #include <cstdlib>
 #include <initializer_list>
@@ -35,8 +34,8 @@
 
 #include "benchmark.h"
 #include "engine.h"
+#include "notation.h"
 #include "../platform/memory.h"
-#include "../engine/movegen.h"
 #include "../engine/search_limits.h"
 #include "../engine/position.h"
 #include "../engine/score.h"
@@ -249,8 +248,7 @@ Search::LimitsType UCIEngine::parse_limits(std::istream& is,
     {
         if (token == "searchmoves")  // Needs to be the last command on the line
         {
-            // Not lowered here: UCIEngine::to_move lowers what it is given, and
-            // doing it twice was a leftover of the token living in LimitsType.
+            // Pass the tokens on as they are: to_move lowers what it is given.
             while (is >> token)
                 searchmoves.push_back(token);
             break;
@@ -623,28 +621,6 @@ std::string UCIEngine::format_score(const Score& s) {
                }};
 
     return s.visit(format);
-}
-
-
-
-
-
-
-std::string UCIEngine::to_lower(std::string str) {
-    std::transform(str.begin(), str.end(), str.begin(),
-                   [](unsigned char c) { return std::tolower(c); });
-
-    return str;
-}
-
-Move UCIEngine::to_move(const Position& pos, std::string str) {
-    str = to_lower(str);
-
-    for (const auto& m : MoveList<ALL>(pos))
-        if (str == move_to_uci(m, pos.is_chess960()))
-            return m;
-
-    return Move::none();
 }
 
 void UCIEngine::on_update_no_moves(const Engine::InfoShort& info) {

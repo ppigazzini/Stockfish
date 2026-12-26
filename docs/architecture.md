@@ -81,6 +81,7 @@ where it is described.
 | `platform/text.h/.cpp` | turning the host's text into values: `split`, `is_whitespace`, `remove_whitespace`, `str_to_size_t`, `read_file_to_string` | here |
 | `platform/misc.h/.cpp` | what only the shell asks for: the version strings, the logger, `CommandLine`, the utf-8 path conversions, the console | here |
 | `shell/main.cpp`, `shell/uci.h/.cpp`, `shell/ucioption.h/.cpp`, `shell/engine.h/.cpp` | the UCI transport, the option table, the session | [07](shell.md) |
+| `shell/notation.h/.cpp` | text to move: `to_move`, `StartFEN`. Below the session and the UCI loop, so a program can hold an `Engine` without the loop | [07](shell.md) |
 | `shell/benchmark.h/.cpp`, `shell/perft.h`, `shell/tune.h/.cpp` | bench positions, perft, SPSA tuning | [07](shell.md) |
 | `shell/console.h/.cpp` | `sync_cout`, `sync_endl` and the `dbg_*` counters -- the shell's own terminal | [07](shell.md) |
 | `universal/` | per-ISA entry points for the runtime-dispatch binary | [06](platform.md) |

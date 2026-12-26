@@ -20,11 +20,3 @@ engine/nnue/network -> engine/evaluate
 engine/nnue/network -> engine/nnue/nnue_misc
 engine/nnue/nnue_misc -> engine/evaluate
 engine/nnue/nnue_misc -> engine/nnue/network
-
-# uci.h declares to_move and StartFEN, which the session and perft use.
-shell/benchmark -> shell/engine
-shell/engine -> shell/perft
-shell/engine -> shell/uci
-shell/perft -> shell/uci
-shell/uci -> shell/benchmark
-shell/uci -> shell/engine

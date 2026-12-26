@@ -77,7 +77,7 @@ BINDIR = $(PREFIX)/bin
 PGOBENCH = $(RUN_PREFIX) ./$(EXE) bench
 
 ### Source and object files
-SRCS = platform/text.cpp engine/arena.cpp engine/clock.cpp engine/fatal.cpp engine/host.cpp engine/output_sink.cpp engine/parallel.cpp engine/worker_set.cpp engine/tb_source.cpp engine/attacks.cpp shell/benchmark.cpp shell/console.cpp engine/bitboard.cpp engine/evaluate.cpp shell/main.cpp \
+SRCS = platform/text.cpp engine/arena.cpp engine/clock.cpp engine/fatal.cpp engine/host.cpp engine/output_sink.cpp engine/parallel.cpp engine/worker_set.cpp engine/tb_source.cpp engine/attacks.cpp shell/benchmark.cpp shell/console.cpp shell/notation.cpp engine/bitboard.cpp engine/evaluate.cpp shell/main.cpp \
 	platform/misc.cpp engine/movegen.cpp engine/movepick.cpp engine/position.cpp \
 	engine/search.cpp platform/thread.cpp platform/numa.cpp engine/timeman.cpp engine/tt.cpp shell/uci.cpp shell/ucioption.cpp shell/tune.cpp platform/syzygy/tbprobe.cpp \
 	engine/nnue/nnue_accumulator.cpp engine/nnue/nnue_misc.cpp engine/nnue/network.cpp \
@@ -105,7 +105,7 @@ HARNESS_OBJS = $(notdir $(HARNESS_SRCS:.cpp=.o))
 # COMPCXX wrapper as the build the caller just ran.
 harness-objs: $(HARNESS_OBJS)
 
-HEADERS = platform/text.h engine/arena.h engine/clock.h engine/search_go.h engine/output_sink.h engine/parallel.h engine/worker_set.h engine/tb_source.h engine/attacks.h shell/benchmark.h shell/console.h engine/bitboard.h engine/evaluate.h engine/geometry.h platform/misc.h engine/movegen.h engine/movepick.h engine/history.h \
+HEADERS = platform/text.h engine/arena.h engine/clock.h engine/search_go.h engine/output_sink.h engine/parallel.h engine/worker_set.h engine/tb_source.h engine/attacks.h shell/benchmark.h shell/console.h shell/notation.h engine/bitboard.h engine/evaluate.h engine/geometry.h platform/misc.h engine/movegen.h engine/movepick.h engine/history.h \
 		engine/nnue/nnue_misc.h engine/nnue/features/k32h3.h engine/nnue/features/full_threats.h \
 		engine/nnue/features/pp_3wide.h engine/nnue/layers/affine_transform.h engine/nnue/layers/affine_transform_sparse_input.h \
 		engine/nnue/layers/clipped_relu.h engine/nnue/layers/sqr_clipped_relu.h engine/nnue/nnue_accumulator.h \

@@ -26,7 +26,6 @@
 #include "../engine/movegen.h"
 #include "../engine/position.h"
 #include "../engine/types.h"
-#include "uci.h"
 #include "../platform/misc.h"
 #include "console.h"
 

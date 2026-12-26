@@ -32,15 +32,11 @@
 
 namespace Stockfish {
 
-class Position;
-class Move;
 class Score;
 using Value = int;
 namespace Search {
 struct BestMove;
 }
-
-constexpr auto StartFEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
 class UCIEngine {
    public:
@@ -49,8 +45,6 @@ class UCIEngine {
     void loop();
 
     static std::string format_score(const Score& s);
-    static std::string to_lower(std::string str);
-    static Move        to_move(const Position& pos, std::string str);
 
     // The raw `searchmoves` tokens come back through the out-parameter rather
     // than inside LimitsType, and they are resolved by Engine::go under the

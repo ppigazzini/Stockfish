@@ -3,6 +3,7 @@
 `src/shell/main.cpp`, `src/shell/uci.h`, `src/shell/uci.cpp`, `src/shell/ucioption.h`,
 `src/shell/ucioption.cpp`, `src/shell/engine.h`, `src/shell/engine.cpp`, `src/shell/benchmark.h`,
 `src/shell/benchmark.cpp`, `src/shell/perft.h`, `src/shell/console.h`, `src/shell/console.cpp`,
+`src/shell/notation.h`, `src/shell/notation.cpp`,
 `src/shell/tune.h`, `src/shell/tune.cpp`.
 
 The process around the engine: the UCI transport, the option table, the session that holds
@@ -17,6 +18,7 @@ Audience: the UCI surface and options.
 | process startup order | `shell/main.cpp` | `main` |
 | the command loop | `shell/uci.cpp` | `UCIEngine::loop` |
 | `go`'s argument grammar | `shell/uci.cpp` | `UCIEngine::parse_limits` |
+| turning move text into a `Move` | `shell/notation.cpp` | `to_move` |
 | stopping before a mutation | `shell/uci.cpp` | `UCIEngine::apply_idle` |
 | the option table and its callbacks | `shell/engine.cpp` | `Engine::Engine` |
 | an option's parse, bounds and round-trip | `shell/ucioption.cpp` | `Option::operator=`, `operator<<` |

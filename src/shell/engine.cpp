@@ -49,7 +49,7 @@
 #include "../platform/shm.h"
 #include "../platform/syzygy/tbprobe.h"
 #include "../engine/types.h"
-#include "uci.h"
+#include "notation.h"
 #include "ucioption.h"
 #include "console.h"
 #include "../platform/thread.h"
@@ -274,7 +274,7 @@ void Engine::go(Search::LimitsType& limits, const std::vector<std::string>& sear
     limits.searchmoves.clear();
     for (const auto& token : searchmoves)
     {
-        const Move m = UCIEngine::to_move(pos, token);
+        const Move m = to_move(pos, token);
         if (m != Move::none())
             limits.searchmoves.push_back(m);
     }
@@ -348,7 +348,7 @@ std::optional<PositionSetError> Engine::set_position(const std::string&         
 
     for (const auto& move : moves)
     {
-        auto m = UCIEngine::to_move(pos, move);
+        auto m = to_move(pos, move);
 
         if (m == Move::none())
             return PositionSetError("Illegal move: " + move);
