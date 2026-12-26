@@ -186,6 +186,8 @@ class Engine {
     bool dirty = false;  // have histories and tt been modified since the last clear?
     bool searchIsBounded = true;  // does the last search end without a stop?
 
+    std::string numaPolicy = SearchOptions{}.numaPolicy;  // the last value accepted
+
     Search::SearchManager::UpdateContext  updateContext;
     std::function<void(std::string_view)> onVerifyNetwork;
     // Keyed by HistoryBankIndex, which is what SharedState binds it as. It was

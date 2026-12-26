@@ -1,0 +1,18 @@
+setoption name hAsH value 8
+setoption name MultiPV value 2
+setoption name MultiPV value 0
+setoption name MultiPV value 3x
+setoption name MultiPV value 99999999999999999999
+setoption name MultiPV
+setoption name No Such value 1
+setoption name NumaPolicy value 0-1-2
+setoption name NumaPolicy value 1-0
+setoption name NumaPolicy value 0:0
+setoption name NumaPolicy value 70000
+setoption name NumaPolicy value ,:
+setoption name NumaPolicy value x
+position startpos
+go wtime -5 btime 5000000000000 winc -1 binc 2 movestogo -3 perft 1
+go movetime 0 mate 2147483647 perft 1
+go depth 1 searchmoves A2A3 a2a5 h2h4
+bench 1 1 1 current depth

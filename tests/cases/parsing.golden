@@ -1,0 +1,76 @@
+Stockfish <version>
+No such option: No Such
+info string NumaPolicy: invalid value '0-1-2', keeping previous config.
+info string NumaPolicy: invalid value '1-0', keeping previous config.
+info string NumaPolicy: invalid value '0:0', keeping previous config.
+info string NumaPolicy: invalid value '70000', keeping previous config.
+info string NumaPolicy: invalid value ',:', keeping previous config.
+info string NumaPolicy: invalid value 'x', keeping previous config.
+info string Available processors: <cpus>
+info string Using 1 thread
+info string wtime -5 is outside [0, 1000000000000]; using 0
+info string btime 5000000000000 is outside [0, 1000000000000]; using 1000000000000
+info string winc -1 is outside [0, 1000000000000]; using 0
+info string movestogo -3 is outside [0, 2147483647]; using 0
+a2a3: 1
+b2b3: 1
+c2c3: 1
+d2d3: 1
+e2e3: 1
+f2f3: 1
+g2g3: 1
+h2h3: 1
+a2a4: 1
+b2b4: 1
+c2c4: 1
+d2d4: 1
+e2e4: 1
+f2f4: 1
+g2g4: 1
+h2h4: 1
+b1a3: 1
+b1c3: 1
+g1f3: 1
+g1h3: 1
+
+Nodes searched: 20
+
+info string Available processors: <cpus>
+info string Using 1 thread
+info string movetime 0 is outside [1, 1000000000000]; using 1
+info string mate 2147483647 is outside [0, 1073741823]; using 1073741823
+a2a3: 1
+b2b3: 1
+c2c3: 1
+d2d3: 1
+e2e3: 1
+f2f3: 1
+g2g3: 1
+h2h3: 1
+a2a4: 1
+b2b4: 1
+c2c4: 1
+d2d4: 1
+e2e4: 1
+f2f4: 1
+g2g4: 1
+h2h4: 1
+b1a3: 1
+b1c3: 1
+g1f3: 1
+g1h3: 1
+
+Nodes searched: 20
+
+info string Available processors: <cpus>
+info string Using 1 thread
+bestmove a2a3 ponder a7a6
+info string Using 1 thread
+
+Position: 1/1 (rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1)
+bestmove d2d4 ponder d7d6
+
+===========================
+Total time (ms) : <t>
+Nodes searched  : 108
+Nodes/second    : <n>

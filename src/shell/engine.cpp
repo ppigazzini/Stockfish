@@ -387,6 +387,8 @@ bool Engine::set_numa_config_from_option(const std::string& o) {
         numaContext.set_numa_config(std::move(*parsed));
     }
 
+    numaPolicy = o;
+
     // Force reallocation of threads in case affinities need to change.
     resize_threads();
     threads.ensure_network_replicated(network);
@@ -402,7 +404,7 @@ bool Engine::set_numa_config_from_option(const std::string& o) {
 SearchOptions Engine::search_options() const {
     SearchOptions o;
     o.threads          = usize(int(options["Threads"]));
-    o.numaPolicy       = std::string(options["NumaPolicy"]);
+    o.numaPolicy       = numaPolicy;  // not options["NumaPolicy"], which keeps a refused value
     o.multiPV          = usize(int(options["MultiPV"]));
     o.skillLevel       = int(options["Skill Level"]);
     o.limitStrength    = bool(options["UCI_LimitStrength"]);

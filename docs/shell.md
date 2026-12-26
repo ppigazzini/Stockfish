@@ -225,7 +225,7 @@ grep -n 'options.add' src/shell/engine.cpp
 | Option | Type | `OnChange` | What it costs |
 |---|---|---|---|
 | `Debug Log File` | string | `start_logger` | tees stdin and stdout to a file |
-| `NumaPolicy` | string | parses and applies, **returns a diagnostic on failure** | rebinds threads |
+| `NumaPolicy` | string | parses and applies, **returns a diagnostic on failure**; the option then holds the refused text, so the pool reads `Engine::numaPolicy`, the last one accepted | rebinds threads |
 | `Threads` | spin | `resize_threads` | rebuilds the pool and re-snapshots the `Host`; nothing when the count is the current one and no search has run since the last clear |
 | `Hash` | spin | `set_tt_size` | reallocates the table, cleared through the parallel-for; nothing under the same two conditions |
 | `Clear Hash` | button | `search_clear` | remaps the tablebases, and clears TT and histories if a search has run since the last clear |
