@@ -2721,21 +2721,12 @@ void syzygy_extend_pv(const Host&               host,
     // using top ranked moves (minimal DTZ), which gives optimal mates only for simple
     // endgames e.g. KRvK.
     //
-    // THE COUNT IS THE ONLY LENGTH BOUND ON THIS WALK. Every other exit is
-    // conditional on the position: `rule50 && is_draw` is constant-false with
-    // Syzygy50MoveRule off, time_abort() is constant-false whenever
-    // use_time_management() is false -- `go infinite`, `go movetime`, `go depth`,
-    // which is how a GUI analyses -- and the tables run out only where the walk
-    // leaves them. The draw exit below ends a walk that would never end, and a
-    // DTZ-optimal conversion is still free to run longer than all of them.
-    //
-    // MAX_PLY, and RootMove::pv bounds nothing by itself: it is a std::vector,
-    // so its reserve() is a hint and it would grow. The bound belongs to the
-    // CONSUMER. iterative_deepening() assigns previousPV into a PVMoves, whose
-    // operator= is a memcpy into Move[MAX_PLY + 1] clamped at MAX_PLY -- a PV
-    // grown past that is one the copy drops without saying so. Deciding the
-    // length where it is produced says it once, for every consumer.
-    while (rootMove.pv.size() < MAX_PLY && !(rule50 && pos.is_draw(0)))
+    // The line may outgrow MAX_PLY: RootMove::pv is a vector and the walker keeps
+    // its states in a ring. The next iteration follows the first MAX_PLY moves of
+    // it, which is all a search can reach. What ends the walk with neither the
+    // 50-move rule nor the clock armed is DTZ: each move played is a best one, and
+    // the draw exit below takes the one line that has no zeroing move ahead.
+    while (!(rule50 && pos.is_draw(0)))
     {
         if (time_abort())
             break;

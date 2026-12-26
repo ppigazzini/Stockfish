@@ -39,7 +39,7 @@ subject it holds.
 | "every source is built" | `tests/buildcoverage.sh` | a header no unit includes; whether the object reaches the binary at a given `ARCH` | [architecture.md](architecture.md) |
 | "the include set is minimal" | `tests/iwyu.sh` | a use behind another host's `#ifdef`; and in shim mode, any absolute verdict | [architecture.md](architecture.md) |
 | "a known-bad table still stops the engine" | `tests/malformed.sh` | a field nobody has broken yet | [tablebases.md](tablebases.md) |
-| "the PV extension respects its array" | `tests/tbpv.py` | anything but the one seeded sequence over the one corpus | [tablebases.md](tablebases.md) |
+| "a won tablebase line is printed whole" | `tests/tbpv.py` | anything but the one seeded sequence over the one corpus | [tablebases.md](tablebases.md) |
 | "nothing NEW breaks it, at the stdin surface" | `tests/fuzz.py` | a correctly-read corrupt table; and the run's own budget bounds the claim | this page |
 | "nothing NEW breaks it, in the node body" | `tests/fuzzsearch.sh` | the same, and it registers no seam, so nothing a host would have supplied | [engine-search.md](engine-search.md) |
 | "the engine plays" | `tests/match.sh` | strength; and any defect both binaries share | this page |

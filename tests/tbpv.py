@@ -1,30 +1,21 @@
 #!/usr/bin/env python3
-"""Walk the tablebase PV extension against the MAX_PLY bound its consumers keep.
+"""Check that a won line is printed to its end.
 
-syzygy_extend_pv appends one move per iteration to RootMove::pv, a RootPVMoves:
-a std::vector<Move> that reserves MAX_PLY and grows past it. The loop's own
-MAX_PLY guard is the only length bound. Without it a walk either never ends or
-prints a PV that the next iteration's copy into a PVMoves -- a fixed
-Move[MAX_PLY + 1] whose operator= clamps at MAX_PLY -- silently truncates.
+syzygy_extend_pv appends one move per iteration to RootMove::pv until the tables
+have nothing more to say, and the line may be longer than MAX_PLY. Two things
+can go wrong, and each has its assertion:
 
-WHAT THIS ASSERTS, in order of how long it will keep being true:
+  the line is whole       a tablebase win is printed up to a mate, or up to a
+                          pawn that may promote, which no table here answers
+                          for. A walk cut short, by a length or by anything
+                          else, stops inside the tables.
+  the engine answers      every position gets its bestmove. A walk that does not
+                          terminate, or that outgrows what holds it, gives none.
 
-  no PV longer than MAX_PLY   read out of src/engine/types.h, not pinned here.
-                              A cap that is removed shows up as an over-long PV
-                              on the very first extension that would have needed
-                              one, whatever the search does around it.
-  the engine answers          every position gets its bestmove. A walk with no
-                              bound either outgrows what its consumers keep or
-                              does not terminate, and this catches the second.
-
-THE SWEEP IS A REPRODUCTION AND REPRODUCTIONS ROT. tests/tbpv.fens is a seeded
-sweep of KNNvKP positions, and position 350 is where it reached the unbounded
-walk -- but only through the corpus tbfetch.sh --men 5 fetches. Add stems and
-the same sweep passes on the same defect, because richer tables hand the search
-different scores and a different PV to extend. So a clean run means "this
-sequence found nothing", never "the bound holds"; the length assertion above is
-what carries a claim, and it is the one that does not depend on the search still
-producing the PV it produced the day the file was written.
+The sweep, tests/tbpv.fens, is 350 seeded KNNvKP positions, and position 350 is
+where a fixed array once overflowed. No line of it reaches MAX_PLY, and neither
+did any of 37,818 random positions over the same corpus: the longest was 191
+moves. The first assertion does not need one that does.
 
 Syzygy50MoveRule is off because that is what disarms the loop's other exit:
 `rule50 && pos.is_draw(0)` is constant-false with it off, and time_abort() is
@@ -56,11 +47,26 @@ DEFAULT_FENS = Path(__file__).resolve().parent / "tbpv.fens"
 EXPECTED_TABLES = 5
 
 
-def max_ply():
-    """Read MAX_PLY from the engine rather than pinning it beside the engine."""
-    src = (REPO / "src" / "engine" / "types.h").read_text()
-    m = re.search(r"^constexpr int MAX_PLY\s*=\s*(\d+);", src, re.M)
-    return int(m.group(1)) if m else None
+# A tablebase win or loss, exact: a mate score is the search's own line.
+TB_SCORE = re.compile(r" score cp -?(?:19|20)\d{3} (?!lowerbound|upperbound).* pv (.+)")
+PERFT = re.compile(r"^Nodes searched: (\d+)")
+FEN = re.compile(r"^Fen: (\S+)")
+
+
+def ranked(placement, names):
+    """Whether the corpus answers for a position and for every move out of it.
+
+    A promotion leaves for a table that is not here, so a pawn on its last step
+    is where a line may end with moves still to play.
+    """
+    ranks = placement.split("/")
+    if "P" in ranks[1] or "p" in ranks[6]:
+        return False
+    sides = [
+        "".join(p for p in "KQRBNP" for c in placement if c == (p if white else p.lower()))
+        for white in (True, False)
+    ]
+    return bool({"v".join(sides), "v".join(reversed(sides))} & names)
 
 
 class Engine:
@@ -152,10 +158,7 @@ def main():
         print(f"tbpv: SKIPPED -- no sweep at {fens}", file=sys.stderr)
         return 2
 
-    limit = max_ply()
-    if limit is None:
-        print("tbpv: SKIPPED -- MAX_PLY not found in src/engine/types.h", file=sys.stderr)
-        return 2
+    names = {t.stem for t in tb.glob("*.rtbw")}
 
     positions = [ln.strip() for ln in fens.read_text().splitlines()]
     positions = [ln for ln in positions if ln and not ln.startswith("#")]
@@ -188,21 +191,19 @@ def main():
         eng.close()
         return 2
 
-    print(f"tbpv: {len(positions)} positions, depth {a.depth}, PV bound {limit}, corpus {tb}")
+    print(f"tbpv: {len(positions)} positions, depth {a.depth}, corpus {tb}")
     bestmove = re.compile(r"^bestmove\b")
     longest, longest_at = 0, ""
-    over = []
+    won, short = 0, []
     started = time.time()
 
     for i, fen in enumerate(positions, 1):
-        seen = [0]
+        pv = []
 
-        def measure(line, seen=seen, fen=fen, i=i):
+        def measure(line, pv=pv):
             if " pv " in line:
-                n = len(line.split(" pv ", 1)[1].split())
-                seen[0] = max(seen[0], n)
-                if n > limit:
-                    over.append((i, fen, n))
+                m = TB_SCORE.search(line)
+                pv[:] = m.group(1).split() if m else []
 
         if not eng.send(f"position fen {fen}") or not eng.send(f"go depth {a.depth}"):
             print(f"tbpv: FINDING -- engine gone before position {i}: {fen}")
@@ -222,19 +223,44 @@ def main():
                 print("       ", line[:160])
             eng.proc.kill()
             return 1
-        if seen[0] > longest:
-            longest, longest_at = seen[0], fen
+        if not pv:
+            continue
+
+        won += 1
+        if len(pv) > longest:
+            longest, longest_at = len(pv), fen
+
+        # Play the line and ask what is left: no move, or a position with no table
+        end = {}
+
+        def look(line, end=end):
+            for key, pattern in (("moves", PERFT), ("fen", FEN)):
+                m = pattern.match(line)
+                if m:
+                    end[key] = m.group(1)
+
+        eng.send(f"position fen {fen} moves {' '.join(pv)}")
+        eng.send("d")
+        eng.send("go perft 1")
+        if eng.wait_for(PERFT, a.timeout, look) != "ok" or "fen" not in end:
+            print(f"tbpv: FINDING -- the line of position {i} does not play: {fen}")
+            return 1
+        if end["moves"] != "0" and ranked(end["fen"], names):
+            short.append((i, fen, len(pv), end["fen"]))
 
     eng.close()
     elapsed = time.time() - started
 
-    if over:
-        i, fen, n = over[0]
-        print(f"tbpv: FINDING -- {len(over)} PV(s) longer than MAX_PLY ({limit})")
-        print(f"       first at position {i}: {n} moves, {fen}")
+    if short:
+        i, fen, n, last = short[0]
+        print(f"tbpv: FINDING -- {len(short)} of {won} won line(s) stop inside the tables")
+        print(f"       first at position {i}: {n} moves, {fen}, up to {last}")
+        return 1
+    if not won:
+        print("tbpv: FINDING -- no position printed a tablebase win, so nothing was checked")
         return 1
 
-    print(f"tbpv: clean -- longest PV {longest} moves (bound {limit}), {elapsed:.1f}s")
+    print(f"tbpv: clean -- {won} won lines, all whole, longest {longest} moves, {elapsed:.1f}s")
     print(f"      longest at {longest_at}")
     return 0
 

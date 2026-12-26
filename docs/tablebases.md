@@ -315,21 +315,21 @@ tables alone the shown PV is the one step 1 verified. A best move that only draw
 a draw when nothing would end it later: without DTZ, or with `Syzygy50MoveRule` off, where the
 final test for a drawn position asks for a repetition alone. The result is *a possible
 continuation, not a proven mating line*: DTZ-optimal play gives optimal mates only for simple
-endgames. The loop's own `while (rootMove.pv.size() < MAX_PLY)` is the only length bound.
-`RootMove::pv` is a `RootPVMoves`, a `std::vector<Move>` that reserves `MAX_PLY` and grows past it,
-so nothing about the storage stops the walk; what stops it mattering is the consumer.
-`iterative_deepening` copies a root PV into a `PVMoves`, a fixed `Move[MAX_PLY + 1]`, and
-`PVMoves::operator=` clamps at `MAX_PLY` and drops the tail without a word. Relax the guard and the
-extension prints a line the next iteration silently truncates, or never ends where the tables, the
-clock and the fifty-move rule all leave it running.
+endgames.
+
+**The line has no length bound.** `RootMove::pv` is a `RootPVMoves`, a `std::vector<Move>` that
+reserves `MAX_PLY` and grows past it, and the position the walk plays on keeps its states in a ring.
+`iterative_deepening` copies a root PV into a `PVMoves`, a fixed `Move[MAX_PLY + 1]`, to follow it in
+the next iteration; `PVMoves::operator=` takes the first `MAX_PLY` moves, which is as deep as a search
+goes. The walk ends because each move it plays is a best one by DTZ, so a win gets nearer to its next
+zeroing move at every step, and the draw exit takes the one line that has none ahead.
 
 This is where the prober meets the clock. The whole function budgets itself against
 `Move Overhead` over twice the PV count, a fraction of a millisecond at the bottom of the
 option's range, so it compares in microseconds through the `clock.h` seam. See
 [architecture.md](architecture.md). The budget is armed only when
 `limits.use_time_management()` holds and `nodestime` is off, so under `go infinite`, `go depth`,
-`go movetime` and a nodes-denominated clock it never fires and the only bounds are the tables
-running out and `MAX_PLY`. It is also tested once before the first `do_move`, so a caller already
+`go movetime` and a nodes-denominated clock it never fires and the line runs to its end. It is also tested once before the first `do_move`, so a caller already
 past the budget extends nothing.
 
 ## Configuration
@@ -368,7 +368,7 @@ grep -n 'syzygy = no\|NO_TABLEBASES' src/Makefile
 |---|---|---|
 | `tests/tbfetch.sh` | the corpus every other row needs, verified by magic rather than by HTTP status | this page |
 | `tests/malformed.sh` | a known-bad table still stops the engine, with a diagnostic | this page |
-| `tests/tbpv.py` | the PV extension stops at `MAX_PLY` and terminates | this page |
+| `tests/tbpv.py` | the PV extension prints a won line to its end and terminates | this page |
 | `tests/fuzz.py --harness tb` | mutated bytes reach the decoder, and one table's corruption does not reach another's verdict | [tooling-ci.md](tooling-ci.md) |
 
 ### `tests/tbfetch.sh`
@@ -474,7 +474,7 @@ passing.
 
 ### `tests/tbpv.py`
 
-Walk the tablebase PV extension against the **`MAX_PLY` bound its consumers keep**.
+Check that a won line is printed **to its end**.
 
 ```sh
 ./tests/tbfetch.sh --men 5              # 23 MB, once
@@ -482,13 +482,10 @@ python3 tests/tbpv.py                   # 350 positions, about 7 seconds
 python3 tests/tbpv.py --bin path/to/sf  # a binary you built
 ```
 
-`syzygy_extend_pv`'s step 2 appends one move per iteration to `RootMove::pv`, a growable
-`RootPVMoves`, and its other three exits are all conditional on the position: `rule50 && is_draw`
-is constant-false with `Syzygy50MoveRule` off, `time_abort()` is constant-false whenever
-`use_time_management()` is false -- `go infinite`, `go movetime`, `go depth`, which is how a GUI
-analyses -- and under `nodestime`, and the tables run out only where the walk leaves them. The
-loop's `MAX_PLY` guard is the length bound, and nothing else supplies one: the vector grows, and
-the `PVMoves` a root PV is copied into clamps at `MAX_PLY` without saying so.
+A tablebase win must be printed up to a mate, or up to a pawn that may promote, which the corpus has
+no table for. The gate plays each line back into the engine and asks for the moves left. A walk cut
+short by a length stops inside the tables; a walk that does not terminate gives no `bestmove`. The
+sweep runs with `Syzygy50MoveRule` off and `go depth`, which disarms the other two exits.
 
 Dispatched by `sanitizers.yml`, whose corpus step is `continue-on-error`, so a mirror outage
 costs this gate its run and not the workflow -- and the gate then SKIPs rather than passing.
@@ -496,15 +493,7 @@ costs this gate its run and not the workflow -- and the gate then SKIPs rather t
 **No other gate can fail on this.** `bench` probes no tablebases, so the anchor, both perf gates
 and every sanitizer row stay green while the bound is missing. That is the hole this fills.
 
-Two assertions, and they age differently. The engine must answer every position -- a walk with no
-bound either outgrows what its consumers keep or does not terminate, and this catches the
-second. And no `pv` may exceed `MAX_PLY`, read out of `src/engine/types.h` rather than pinned
-here, which is the one that stays true whatever the search does around it.
-
-**The sweep is a reproduction, and reproductions rot.** `tests/tbpv.fens` is 350 seeded KNNvKP
-positions driven through one engine with no `ucinewgame` between them -- the state one search
-leaves is part of what the next is driven with -- and position 350 is where it reached the
-unbounded walk. It does that only through the corpus `--men 5` fetches: add stems and the same
-sweep passes on the same defect, because richer tables hand the search different scores and a
-different PV to extend. So the gate SKIPS, loudly, when the corpus it is handed is not that one,
-and a clean run means "this sequence found nothing" rather than "the bound holds".
+`tests/tbpv.fens` is 350 seeded KNNvKP positions driven through one engine with no `ucinewgame`
+between them, so the state one search leaves is part of what the next is driven with. The gate SKIPS
+when the corpus is not the one `--men 5` fetches: other tables give the search other scores and
+another PV to extend. No line of the sweep reaches `MAX_PLY`, and the check does not need one to.
