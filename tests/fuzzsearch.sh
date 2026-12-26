@@ -204,17 +204,17 @@ set +e
 rc=$?
 set -e
 
-execs=$(grep -oE 'stat::number_of_executed_units: *[0-9]+' "$BUILD/run.log" | tail -1 | grep -oE '[0-9]+$')
-rate=$(grep -oE 'stat::average_exec_per_sec: *[0-9]+' "$BUILD/run.log" | tail -1 | grep -oE '[0-9]+$')
+execs=$(grep -oE 'stat::number_of_executed_units: *[0-9]+' "$BUILD/run.log" | tail -1 | grep -oE '[0-9]+$' || true)
+rate=$(grep -oE 'stat::average_exec_per_sec: *[0-9]+' "$BUILD/run.log" | tail -1 | grep -oE '[0-9]+$' || true)
 echo "  executions: ${execs:-unknown} (${rate:-?}/s)"
 
 if [ "$rc" != 0 ]; then
     echo
     echo "  FINDING -- the fuzzer stopped with exit $rc:"
     grep -E 'ERROR:|SUMMARY:|runtime error:|Test unit written' "$BUILD/run.log" | head -12 | sed 's/^/    /'
-    # shellcheck disable=SC2012
-    # a gate-controlled corpus directory; the filenames are fixed and space-free
-    crash=$(ls "$BUILD/w/src"/crash-* "$BUILD/w/src"/oom-* "$BUILD/w/src"/timeout-* 2>/dev/null | head -1)
+    # find, because an `ls` with one pattern unmatched fails, and set -e then ends the
+    # script here with that status instead of the finding's.
+    crash=$(find "$BUILD/w/src" -maxdepth 1 \( -name 'crash-*' -o -name 'oom-*' -o -name 'timeout-*' \) -print -quit)
     if [ -n "$crash" ]; then
         keep="$ROOT/fuzz-search-$(basename "$crash")"
         cp "$crash" "$keep"

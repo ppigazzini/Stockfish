@@ -2291,6 +2291,9 @@ if selected fuzzsearch; then
     else
         echo "  ok, red (1)"; PASS=$((PASS+1))
     fi
+    # The reproducer the gate keeps. The defect fires on the empty input, whose
+    # SHA-1 names it.
+    rm -f fuzz-search-crash-da39a3ee5e6b4b0d3255bfef95601890afd80709
     restore
 fi
 
