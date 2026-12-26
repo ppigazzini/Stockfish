@@ -557,15 +557,85 @@ tail:
         }
 }
 #elif defined(USE_AVX2)
-// The same scan, four moves at a time, for the tiers that have no vector sorter.
+// Rank up to 32 quiets: a move's place is the count of moves that go before it.
 //
-// What the AVX-512 form replaces is the SCAN, not the ladder, and the scan needs
-// no vpexpandd: `p->value >= limit` runs once per move and branches on it -- 33.9
-// moves a call at a 34% true rate, the band a predictor cannot learn, and 170,680
-// mispredicts of a depth-8 bench, 2.31% of every mispredict the engine pays at a
-// 24.4% miss rate. One vpcmpgtd and one vmovmskps carry four moves and leave no
-// per-move branch behind; what remains is one walk of the bits that came back
-// set, per BLOCK rather than per move.
+// The key is value * 32 - index. No two keys are equal and a tie keeps its order,
+// so one compare a lane ranks a move, where a compare of the values alone needs a
+// second one to settle the ties.
+struct QuietSorter {
+    static constexpr int MAX_ELEMENTS = 32;
+
+    // Bounds the scores, so that no key overflows, and the padding, which must stay
+    // below every key.
+    static constexpr int SCORE_LIMIT = 1 << 25;
+
+    // Two vectors of padding are stored past the last move
+    ExtMove moves[MAX_ELEMENTS + 8];
+
+    template<int CHUNKS>
+    sf_always_inline void write_ranked(ExtMove* dst, int n) const {
+        alignas(32) int keys[CHUNKS * 8];
+        __m256i         key[CHUNKS];
+
+        for (int k = 0; k < CHUNKS; ++k)
+        {
+            const auto*   m = reinterpret_cast<const float*>(moves + 8 * k);
+            const __m256  v = _mm256_shuffle_ps(_mm256_loadu_ps(m), _mm256_loadu_ps(m + 8), 0xDD);
+            const __m256i values = _mm256_permute4x64_epi64(_mm256_castps_si256(v), 0xD8);
+            const __m256i index =
+              _mm256_add_epi32(_mm256_set1_epi32(8 * k), _mm256_setr_epi32(0, 1, 2, 3, 4, 5, 6, 7));
+
+            key[k] = _mm256_sub_epi32(_mm256_slli_epi32(values, 5), index);
+            _mm256_store_si256(reinterpret_cast<__m256i*>(keys + 8 * k), key[k]);
+        }
+
+        for (int i = 0; i < n; ++i)
+        {
+            const __m256i v     = _mm256_set1_epi32(keys[i]);
+            const auto    above = [&](int k) { return _mm256_cmpgt_epi32(key[k], v); };
+
+            // Packing narrows a lane to CHUNKS-th of its width and scrambles the lane
+            // order, which a count of the lanes does not see.
+            int rank;
+            if constexpr (CHUNKS == 1)
+                rank = popcount(u32(_mm256_movemask_ps(_mm256_castsi256_ps(above(0)))));
+            else if constexpr (CHUNKS == 2)
+                rank =
+                  popcount(u32(_mm256_movemask_epi8(_mm256_packs_epi32(above(0), above(1))))) / 2;
+            else
+                rank = popcount(u32(_mm256_movemask_epi8(
+                  _mm256_packs_epi16(_mm256_packs_epi32(above(0), above(1)),
+                                     _mm256_packs_epi32(above(2), above(3))))));
+
+            dst[rank] = moves[i];
+        }
+    }
+
+    void write_sorted(ExtMove* dst, int count) {
+        assert(count <= MAX_ELEMENTS);
+
+        const __m256i padding = _mm256_set1_epi32(-SCORE_LIMIT);
+        const auto    pad     = [&](int i) {
+            _mm256_storeu_si256(reinterpret_cast<__m256i*>(moves + i), padding);
+        };
+
+        pad(count);
+        pad(count + 4);
+
+        if (count <= 8)
+            write_ranked<1>(dst, count);
+        else if (count <= 16)
+            write_ranked<2>(dst, count);
+        else
+        {
+            for (int i = count + 8; i < MAX_ELEMENTS; i += 4)
+                pad(i);
+            write_ranked<4>(dst, count);
+        }
+    }
+};
+
+// The same scan, four moves at a time, over the sorter above.
 //
 // ExtMove is eight bytes with `value` in the upper half, so a 256-bit load holds
 // four of them with the values in the ODD 32-bit lanes; 0xAA drops the halves
@@ -574,29 +644,34 @@ tail:
 // the inversion folds into the mask with andn and the decrement would not be
 // free of an edge case at INT_MIN.
 //
-// A block's mask survives while that block is consumed for the reason the scalar
-// scan can read a list it is permuting: at the k-th qualification, counting from
-// zero, `*p = *sortedEnd` stores to p and reads index k, and k <= p always, while
-// the ladder writes only inside [begin, k]. Nothing ahead of the walk moves, so
-// the permutation this leaves is the scalar form's, move for move.
+// The walk is the AVX-512 form's: it stores to q and reads index k, and k <= q
+// always, so no value ahead of the walk moves.
 void sort_quiets(ExtMove* begin, ExtMove* end, int limit) {
 
-    ExtMove*      sortedEnd = begin;
-    const __m256i lim       = _mm256_set1_epi32(limit);
+    QuietSorter   sorter;
+    int           count = 0;
+    ExtMove*      p     = end;  // where the scan stops if the sorter never fills
+    const __m256i lim   = _mm256_set1_epi32(limit);
 
+    // Returns true when the sorter filled, leaving p at the move that did not fit.
     auto consume = [&](ExtMove* block, u32 hits) {
         while (hits)
         {
-            ExtMove* p = block + (int(lsb(hits)) >> 1);
+            ExtMove* q = block + (int(lsb(hits)) >> 1);
 
-            ExtMove tmp = *p, *q;
-            *p          = *sortedEnd;
-            for (q = sortedEnd++; q != begin && *(q - 1) < tmp; --q)
-                *q = *(q - 1);
-            *q = tmp;
+            assert(q->value > -QuietSorter::SCORE_LIMIT && q->value < QuietSorter::SCORE_LIMIT);
 
+            if (count == QuietSorter::MAX_ELEMENTS)  // sorter full
+            {
+                p = q;
+                return true;
+            }
+
+            sorter.moves[count] = *q;
+            *q                  = begin[count++];
             hits &= hits - 1;
         }
+        return false;
     };
 
     ExtMove* block = begin;
@@ -606,11 +681,20 @@ void sort_quiets(ExtMove* begin, ExtMove* end, int limit) {
         const u32     lt =
           u32(_mm256_movemask_ps(_mm256_castsi256_ps(_mm256_cmpgt_epi32(lim, v))));
 
-        consume(block, ~lt & 0xAAu);
+        if (consume(block, ~lt & 0xAAu))
+            goto tail;
     }
 
-    // Fewer than four moves are left; the scalar walk finishes them.
-    for (ExtMove* p = block; p < end; ++p)
+    // Fewer than four moves are left; test them one at a time
+    for (; block < end; ++block)
+        if (block->value >= limit && consume(block, 0b10))
+            break;
+
+tail:
+    sorter.write_sorted(begin, count);
+
+    // Use scalar implementation for any remaining elements
+    for (ExtMove* sortedEnd = begin + count; p < end; ++p)
         if (p->value >= limit)
         {
             ExtMove tmp = *p, *q;

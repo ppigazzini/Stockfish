@@ -267,8 +267,9 @@ Both have a body per tier. Under `USE_AVX512` the first sixteen moves to be sort
 `MoveSorter`, a register-resident insertion sort, and a scalar insertion finishes the rest;
 `sort_quiets` there tests the limit eight moves to a compare, and at `avx512icl` hands a list of 64
 moves or fewer to `route_quiets`, which sorts the moves that pass with a bitonic network and places
-every move with one displacement map, no branch per move. Under `USE_AVX2` there is no sorter, and
-`sort_quiets` tests the limit four moves to a compare and inserts each move that passes. Below
+every move with one displacement map, no branch per move. Under `USE_AVX2` `sort_all` is the scalar
+insertion, and `sort_quiets` tests the limit four moves to a compare and gives the first 32 moves
+that pass to `QuietSorter`, which places a move by counting the moves that go before it. Below
 AVX2, `sort_all` is the scalar insertion and `sort_quiets` is `partial_insertion_sort`, which under
 gcc and clang ranks the first 32 moves that pass through a vector-extension `MoveSorter` and
 inserts the rest; on NEON `sort_all` takes that sorter too. **Every body must produce the same
