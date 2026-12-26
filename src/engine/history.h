@@ -30,9 +30,9 @@
 #include <type_traits>  // IWYU pragma: keep
 #include <utility>
 
-#include "position.h"
 #include "arena.h"
 #include "basetypes.h"
+#include "types.h"
 
 namespace Stockfish {
 
@@ -235,12 +235,6 @@ using CaptureHistoryEntry = StatsEntry<i16, 10692>;
 using CapturePieceToHistory =
   MultiArray<CaptureHistoryEntry, PIECE_NB, SQUARE_NB, 2, PIECE_TYPE_NB>;
 
-template<typename History>
-auto& capture_entry(History& history, const Position& pos, Move m, Bitboard threats) {
-    const Square to = m.to_sq();
-    return history[pos.moved_piece(m)][to][bool(threats & to)][type_of(pos.piece_on(to))];
-}
-
 // PieceToHistory is like ButterflyHistory but is addressed by a move's [piece][to]
 using PieceToHistory = AtomicStats<i16, 30000, PIECE_NB, SQUARE_NB>;
 
@@ -373,11 +367,11 @@ struct SharedHistories {
 
     usize get_size() const { return sizeMinus1 + 1; }
 
-    auto& pawn_entry(const Position& pos) {
-        return pawnHistory[pos.pawn_key() >> 1 & pawnHistSizeMinus1];
+    auto& pawn_entry(PawnKey key) {
+        return pawnHistory[key >> 1 & pawnHistSizeMinus1];
     }
-    const auto& pawn_entry(const Position& pos) const {
-        return pawnHistory[pos.pawn_key() >> 1 & pawnHistSizeMinus1];
+    const auto& pawn_entry(PawnKey key) const {
+        return pawnHistory[key >> 1 & pawnHistSizeMinus1];
     }
 
     // Return the COUNTER, never the bundle holding it. Each accessor picks the
@@ -385,43 +379,43 @@ struct SharedHistories {
     // so a caller cannot pair one key's row with another key's field. Handing
     // out the bundle makes that pairing expressible again, and it type-checks:
     // the result is a live counter of the wrong kind, not a fault.
-    auto& pawn_correction(const Position& pos) {
-        return correctionHistory[pos.pawn_key() & sizeMinus1].pawn[bool(pos.pieces(QUEEN))];
+    auto& pawn_correction(PawnKey key, bool queens) {
+        return correctionHistory[key & sizeMinus1].pawn[queens];
     }
-    const auto& pawn_correction(const Position& pos) const {
-        return correctionHistory[pos.pawn_key() & sizeMinus1].pawn[bool(pos.pieces(QUEEN))];
+    const auto& pawn_correction(PawnKey key, bool queens) const {
+        return correctionHistory[key & sizeMinus1].pawn[queens];
     }
 
-    // The two counters pawn_correction(pos) can return, for do_move's prefetch,
+    // The two counters pawn_correction can return, for do_move's prefetch,
     // which runs before the move has settled whether a queen remains. Addresses
     // rather than references, so no counter can be read through them.
     //
     // Both, because a row is ten bytes at an alignment of two: one row in 32
     // starts 62 bytes into a cache line and keeps its second pawn counter on the
     // next one. The queen test this skips costs more than the second prefetch.
-    std::pair<const void*, const void*> pawn_correction_candidates(const Position& pos) const {
-        const auto& row = correctionHistory[pos.pawn_key() & sizeMinus1];
+    std::pair<const void*, const void*> pawn_correction_candidates(PawnKey key) const {
+        const auto& row = correctionHistory[key & sizeMinus1];
         return {&row.pawn[0], &row.pawn[1]};
     }
 
-    auto& minor_piece_correction(const Position& pos) {
-        return correctionHistory[pos.minor_piece_key() & sizeMinus1].minor;
+    auto& minor_piece_correction(MinorKey key) {
+        return correctionHistory[key & sizeMinus1].minor;
     }
-    const auto& minor_piece_correction(const Position& pos) const {
-        return correctionHistory[pos.minor_piece_key() & sizeMinus1].minor;
+    const auto& minor_piece_correction(MinorKey key) const {
+        return correctionHistory[key & sizeMinus1].minor;
     }
 
     template<Color c>
-    auto& nonpawn_correction(const Position& pos) {
-        auto& bundle = correctionHistory[pos.non_pawn_key<c>() & sizeMinus1];
+    auto& nonpawn_correction(NonPawnKey<c> key) {
+        auto& bundle = correctionHistory[key & sizeMinus1];
         if constexpr (c == WHITE)
             return bundle.nonPawnWhite;
         else
             return bundle.nonPawnBlack;
     }
     template<Color c>
-    const auto& nonpawn_correction(const Position& pos) const {
-        const auto& bundle = correctionHistory[pos.non_pawn_key<c>() & sizeMinus1];
+    const auto& nonpawn_correction(NonPawnKey<c> key) const {
+        const auto& bundle = correctionHistory[key & sizeMinus1];
         if constexpr (c == WHITE)
             return bundle.nonPawnWhite;
         else

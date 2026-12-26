@@ -1108,7 +1108,7 @@ void Position::do_move(Move m, bool givesCheck, Dirties& dirties, const SharedHi
 
     if (history)
     {
-        prefetch(&history->pawn_entry(*this)[pc][to]);
+        prefetch(&history->pawn_entry(pawn_key())[pc][to]);
         // Each names the counter its correction lookup will read, so these ask
         // for exactly the cache lines those lookups touch. The pawn lookup has
         // two candidates, and both are asked for.
@@ -1118,12 +1118,12 @@ void Position::do_move(Move m, bool givesCheck, Dirties& dirties, const SharedHi
         // observable effect, so a compiler is free to delete the call outright;
         // five prefetches silently missing from do_move is a locality loss that
         // the instruction-count gate scores as an IMPROVEMENT.
-        const auto [pawnNoQueen, pawnQueen] = history->pawn_correction_candidates(*this);
+        const auto [pawnNoQueen, pawnQueen] = history->pawn_correction_candidates(pawn_key());
         prefetch(pawnNoQueen);
         prefetch(pawnQueen);
-        prefetch(&history->minor_piece_correction(*this));
-        prefetch(&history->nonpawn_correction<WHITE>(*this));
-        prefetch(&history->nonpawn_correction<BLACK>(*this));
+        prefetch(&history->minor_piece_correction(minor_piece_key()));
+        prefetch(&history->nonpawn_correction<WHITE>(non_pawn_key<WHITE>()));
+        prefetch(&history->nonpawn_correction<BLACK>(non_pawn_key<BLACK>()));
     }
 
     // Move the piece. The tricky Chess960 castling is handled earlier

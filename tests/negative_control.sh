@@ -1225,22 +1225,22 @@ fi
 row depcheck-cycle static
 if selected depcheck-cycle; then
     # Three mutants. The first makes a new cycle, and a large one: bitboard.h is
-    # below most of the engine. The second adds an edge INSIDE a cycle the baseline
-    # knows, which a list of cycles would not notice. The third is the stale entry.
+    # below most of the engine. The second brings one more component into a cycle the
+    # baseline knows, which a count of cycles would not notice. The third is the stale entry.
     echo "negative-control: depcheck    -- an include that closes a cycle"
-    for m in new inside stale; do
+    for m in new grown stale; do
         case $m in
             new)    mutate src/engine/bitboard.cpp '#include "bitboard.h"
 ' '#include "bitboard.h"
 #include "search.h"
 ' ;;
-            inside) mutate src/engine/movegen.cpp '#include "movegen.h"
-' '#include "movegen.h"
-#include "history.h"
+            grown)  mutate src/engine/history.h '#include "types.h"
+' '#include "types.h"
+#include "position.h"
 ' ;;
             stale)  mutate tests/depcheck-cycles.baseline '
-engine/history -> engine/position' '
-engine/history -> engine/position
+engine/movegen -> engine/position' '
+engine/movegen -> engine/position
 engine/tt -> engine/search' ;;
         esac
         if ! goes_red ./tests/depcheck.sh; then
@@ -1568,7 +1568,7 @@ if selected b5-mismatch; then
 #include "position.h"
 using namespace Stockfish;
 int probe(SharedHistories& h, const Position& pos) {
-    return h.pawn_correction(pos).minor;
+    return h.pawn_correction(pos.pawn_key(), false).minor;
 }
 CPP
     if ! goes_red in_src g++ -std=c++20 -I. -Iengine -fsyntax-only /tmp/nc_b5_mismatch.cpp; then
@@ -1583,7 +1583,7 @@ CPP
 #include "position.h"
 using namespace Stockfish;
 int probe(SharedHistories& h, const Position& pos) {
-    return h.pawn_correction(pos);
+    return h.pawn_correction(pos.pawn_key(), false);
 }
 CPP
     if ! ( cd src && g++ -std=c++20 -I. -Iengine -fsyntax-only /tmp/nc_b5_ok.cpp ) >/dev/null 2>&1; then
@@ -1595,15 +1595,17 @@ fi
 row b5-keyspace static
 if selected b5-keyspace; then
     # The other inverse row: the compiler must REFUSE a key from one space where
-    # another belongs. Three shapes, because one alone would pass if the header
+    # another belongs. Several shapes, because one alone would pass if the header
     # simply stopped compiling.
     echo "negative-control: b5 [keys]   -- a key from the wrong space must not compile"
     ok=1
-    mk() { printf '#include "position.h"\n#include "tt.h"\nusing namespace Stockfish;\n%s\n' "$1" > /tmp/nc_b5_key.cpp; }
+    mk() { printf '#include "history.h"\n#include "position.h"\n#include "tt.h"\nusing namespace Stockfish;\n%s\n' "$1" > /tmp/nc_b5_key.cpp; }
     for probe in \
         'auto f(TranspositionTable& t, const Position& p) { return t.probe(p.pawn_key()); }' \
         'Bitboard f(const Position& p) { return p.pawn_key(); }' \
-        'bool f(const Position& p) { return p.pawn_key() == p.minor_piece_key(); }'
+        'bool f(const Position& p) { return p.pawn_key() == p.minor_piece_key(); }' \
+        'int f(SharedHistories& h, const Position& p) { return h.minor_piece_correction(p.pawn_key()); }' \
+        'int f(SharedHistories& h, const Position& p) { return h.nonpawn_correction<WHITE>(p.non_pawn_key<BLACK>()); }'
     do
         mk "$probe"
         if ! goes_red in_src g++ -std=c++20 -I. -Iengine -fsyntax-only /tmp/nc_b5_key.cpp; then
@@ -1611,7 +1613,8 @@ if selected b5-keyspace; then
         fi
     done
     # and the legal form must still build, so a broken header cannot pass this row
-    mk 'usize f(const Position& p, usize m) { return p.pawn_key() & m; }'
+    mk 'usize f(const Position& p, usize m) { return p.pawn_key() & m; }
+int g(SharedHistories& h, const Position& p) { return h.minor_piece_correction(p.minor_piece_key()) + h.nonpawn_correction<WHITE>(p.non_pawn_key<WHITE>()); }'
     if ! ( cd src && g++ -std=c++20 -I. -Iengine -fsyntax-only /tmp/nc_b5_key.cpp ) >/dev/null 2>&1; then
         echo "  RIG FAULT -- the legal form does not compile either"; ok=0
     fi
@@ -1840,10 +1843,9 @@ fi
 row b5-swap
 if selected b5-swap; then
     # What the type does NOT buy, recorded as a test so no page can imply
-    # otherwise. The accessors share a signature, so substituting one for
-    # another still compiles and no type check can refuse it; the bench
-    # signature is the only thing that catches it. Do not describe the typing
-    # above as closing this case.
+    # otherwise. A key cannot reach the wrong accessor, but a whole call can stand
+    # where another belongs: both return a counter, so it compiles, and the bench
+    # signature is the only thing that catches it.
     REF=$(git log --format='%b' | grep -m1 -oE '^Bench: [1-9][0-9]{5,7}$' | grep -oE '[0-9]+')
     if [ -z "$REF" ]; then
         echo "negative-control: b5 [swap]  SKIPPED -- no Bench: in the commit record"
@@ -1851,10 +1853,10 @@ if selected b5-swap; then
     else
         echo "negative-control: b5 [swap]   -- one accessor substituted for another"
         mutate src/engine/search.cpp \
-            '    const int   pcv    = shared.pawn_correction(pos);
-    const int   micv   = shared.minor_piece_correction(pos);' \
-            '    const int   pcv    = shared.minor_piece_correction(pos);
-    const int   micv   = shared.pawn_correction(pos);'
+            '    const int   pcv    = shared.pawn_correction(pos.pawn_key(), bool(pos.pieces(QUEEN)));
+    const int   micv   = shared.minor_piece_correction(pos.minor_piece_key());' \
+            '    const int   pcv    = shared.minor_piece_correction(pos.minor_piece_key());
+    const int   micv   = shared.pawn_correction(pos.pawn_key(), bool(pos.pieces(QUEEN)));'
         if ( cd src && make -j"$(nproc)" build ARCH=x86-64-avx2 ) >/dev/null 2>&1; then
             if ! goes_red in_src ../tests/signature.sh "$REF"; then
                 echo "  NOT DETECTED -- the bench reproduced $REF with the accessors swapped"

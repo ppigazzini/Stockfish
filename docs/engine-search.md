@@ -154,14 +154,14 @@ declaration rather than from here:
 grep -nE 'using [A-Za-z]+History' src/engine/history.h
 ```
 
-The correction counters share one `CorrectionBundle` per row -- two pawn counters, chosen by
-whether a queen is on the board, a minor-piece counter and one non-pawn counter per colour -- and
-`SharedHistories` hands out the **counter** rather than the row: `pawn_correction(pos)`, which
-picks its pawn counter by the queens, `minor_piece_correction(pos)`, and
-`nonpawn_correction<c>(pos)`, which is templated on the colour whose key selects the row and so
-yields the remaining two counters. Each picks the key and the field in one place, so a
-caller cannot pair one key's row with another key's field. `Position::do_move` prefetches the four
-counters, the pawn one at both of its candidates, written out at the call site.
+The correction counters share one `CorrectionBundle` per row -- two pawn counters, chosen by whether
+a queen is on the board, a minor-piece counter and one non-pawn counter per colour -- and
+`SharedHistories` hands out the **counter** rather than the row: `pawn_correction`, which takes the
+pawn key and whether a queen is on the board, `minor_piece_correction`, and `nonpawn_correction<c>`,
+which yields the remaining two counters. Each takes its own key type, so a caller cannot pair one
+key's row with another key's field. `Position::do_move` prefetches the four counters, the pawn one
+at both of its candidates, written out at the call site. The tables read keys and never a
+`Position`, which is what keeps `history` below the board in the include graph.
 
 `Search::Worker::do_move` prefetches three more, and they are a different set: the
 continuation-correction entries the *child* will read, taken from the parent's `(ss - 1)`,

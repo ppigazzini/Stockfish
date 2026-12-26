@@ -117,23 +117,23 @@ and the unused rows are the price.
 - **A correction counter cannot be read through the wrong key's field.** The counters live
   in one `CorrectionBundle` -- `pawn[2]`, indexed by whether queens are on the board, `minor`,
   `nonPawnWhite`, `nonPawnBlack` -- and the accessors on `SharedHistories` return the *counter*,
-  not the bundle: `pawn_correction(pos)` yields a pawn counter and nothing else, so pairing
-  one key's row with another key's field has no expression. An accessor returning the *row*
+  not the bundle: `pawn_correction` takes a `PawnKey` and yields a pawn counter and nothing else,
+  so pairing one key's row with another key's field has no expression. An accessor returning the *row*
   would leave that pairing spelled `.minor` on a row the pawn key selected, and the result
   would be a real counter of the wrong kind rather than a fault.
 
   ```sh
   printf '#include "history.h"\n#include "position.h"\nusing namespace Stockfish;\n%s\n' \
-    'int f(SharedHistories& h, const Position& p){ return h.pawn_correction(p).minor; }' \
+    'int f(SharedHistories& h, const Position& p){ return h.pawn_correction(p.pawn_key(), false).minor; }' \
     > /tmp/t.cpp
   g++ -std=c++20 -Isrc/engine -fsyntax-only /tmp/t.cpp   # StatsEntry<...> has no member 'minor'
   ```
 
   `./tests/negative_control.sh b5-mismatch` is the same check as a gate row.
 
-  **It does not stop one accessor being substituted for another.** They share a signature, so
-  `minor_piece_correction` where `pawn_correction` was meant still compiles; only the bench
-  signature catches that, and `./tests/negative_control.sh b5-swap` is it going red.
+  **It does not stop one whole call being substituted for another.** Both return a counter, so
+  the minor-piece call where the pawn one was meant still compiles; only the bench signature
+  catches that, and `./tests/negative_control.sh b5-swap` is it going red.
 - **The continuation-history quadrant cannot be transposed.** `ContinuationHistoryBlock`
   (`history.h`) holds a private `ContinuationHistory[2][2]` indexed by in-check then capture,
   and the only way in is `ContinuationHistoryBlock::operator()(InCheck, Capture)`, which inlines
@@ -281,8 +281,8 @@ separates the two non-pawn keys from every other space and not from each other, 
 `non_pawn_key(WHITE)` where `BLACK` was meant type-checks. `NonPawnKey<Color>` in `types.h`
 picks between `KeySpace::NonPawnWhite` and `KeySpace::NonPawnBlack` by adding the colour to the
 first, which is why a `static_assert` in `types.h` holds them adjacent and in colour order.
-**The reader takes no extra parameter**: `SharedHistories::nonpawn_correction` is
-`template<Color c>` and selects the matching field with `if constexpr`, so the colour is a
+**The reader takes the colour as a type**: `SharedHistories::nonpawn_correction` is
+`template<Color c>` over a `NonPawnKey<c>` and selects the matching field with `if constexpr`, so the colour is a
 template argument on the field side and the key side alike. `tests/negative_control.sh`'s
 `b13-colour` row requires the swap to be rejected and both legal forms to compile.
 

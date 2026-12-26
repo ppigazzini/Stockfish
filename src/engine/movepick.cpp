@@ -30,10 +30,6 @@
 #include <type_traits>
 #include <utility>
 
-// bitboard.h is reached only from the AVX-512 sorter below, which calls lsb() on
-// the vpcmpd hit mask. Below that tier nothing here needs it and IWYU says so at
-// two of the three tiers the lane runs -- deleting it breaks the third.
-#include "bitboard.h"  // IWYU pragma: keep
 #include "compiler.h"
 #include "position.h"
 #include "basetypes.h"
@@ -833,7 +829,7 @@ ExtMove* MovePicker::score([[maybe_unused]] const Move* const src, const isize n
     // rather than the ordering.
     using ContEntry = std::remove_pointer_t<decltype(continuationHistory[0]->data()->data())>;
     using PawnEntry =
-      std::remove_pointer_t<decltype(sharedHistory->pawn_entry(pos).data()->data())>;
+      std::remove_pointer_t<decltype(sharedHistory->pawn_entry(pos.pawn_key()).data()->data())>;
     static_assert(sizeof(PieceToHistory) == PIECE_NB * SQUARE_NB * sizeof(ContEntry));
     static_assert(sizeof(PawnHistoryEntry) == PIECE_NB * SQUARE_NB * sizeof(PawnEntry));
 
@@ -848,7 +844,7 @@ ExtMove* MovePicker::score([[maybe_unused]] const Move* const src, const isize n
 
     const auto* mainHist = Type != CAPTURES ? (*mainHistory)[us].data() : nullptr;
     const auto* pawnHist =
-      Type == QUIETS ? sharedHistory->pawn_entry(pos).data()->data() : nullptr;
+      Type == QUIETS ? sharedHistory->pawn_entry(pos.pawn_key()).data()->data() : nullptr;
     const auto* ch0 = Type != CAPTURES ? continuationHistory[0]->data()->data() : nullptr;
     const auto* ch1 = Type == QUIETS ? continuationHistory[1]->data()->data() : nullptr;
     const auto* ch2 = Type == QUIETS ? continuationHistory[2]->data()->data() : nullptr;

@@ -2,10 +2,7 @@
 # `.cpp`. Every edge inside a cycle is here, so a cycle that gains one fails.
 
 # legal() and is_draw() ask the move generator, which generates from a Position.
-# do_move() prefetches the history rows the next node reads, and picks them by key.
-engine/history -> engine/position
 engine/movegen -> engine/position
-engine/position -> engine/history
 engine/position -> engine/movegen
 
 # evaluate.h owns the net's default name and must: the Makefile and fishtest read it

@@ -254,10 +254,10 @@ const std::array<u16, MAX_MOVES> reductions = [] {
 int correction_value(const Worker& w, const Position& pos, const Stack* const ss) {
     const auto  m      = (ss - 1)->currentMove;
     const auto& shared = w.sharedHistory;
-    const int   pcv    = shared.pawn_correction(pos);
-    const int   micv   = shared.minor_piece_correction(pos);
-    const int   wnpcv  = shared.nonpawn_correction<WHITE>(pos);
-    const int   bnpcv  = shared.nonpawn_correction<BLACK>(pos);
+    const int   pcv    = shared.pawn_correction(pos.pawn_key(), bool(pos.pieces(QUEEN)));
+    const int   micv   = shared.minor_piece_correction(pos.minor_piece_key());
+    const int   wnpcv  = shared.nonpawn_correction<WHITE>(pos.non_pawn_key<WHITE>());
+    const int   bnpcv  = shared.nonpawn_correction<BLACK>(pos.non_pawn_key<BLACK>());
     const int   cntcv =
       m.is_ok()
           ? 8335 * (*(ss - 2)->continuationCorrectionHistory)[pos.piece_on(m.to_sq())][m.to_sq()]
@@ -283,10 +283,10 @@ void update_correction_history(const Position& pos,
     constexpr int nonPawnWeight = 179;
     auto&         shared        = workerThread.sharedHistory;
 
-    shared.pawn_correction(pos) << bonus;
-    shared.minor_piece_correction(pos) << bonus * 144 / 128;
-    shared.nonpawn_correction<WHITE>(pos) << bonus * nonPawnWeight / 128;
-    shared.nonpawn_correction<BLACK>(pos) << bonus * nonPawnWeight / 128;
+    shared.pawn_correction(pos.pawn_key(), bool(pos.pieces(QUEEN))) << bonus;
+    shared.minor_piece_correction(pos.minor_piece_key()) << bonus * 144 / 128;
+    shared.nonpawn_correction<WHITE>(pos.non_pawn_key<WHITE>()) << bonus * nonPawnWeight / 128;
+    shared.nonpawn_correction<BLACK>(pos.non_pawn_key<BLACK>()) << bonus * nonPawnWeight / 128;
 
     if (m.is_ok())
     {
@@ -1382,7 +1382,7 @@ Value Search::Worker::search(
         mainHistory[~us][(ss - 1)->currentMove.raw()] << evalDiff * 10;
         if (!ttHit && type_of(pos.piece_on(prevSq)) != PAWN
             && (ss - 1)->currentMove.type_of() != PROMOTION)
-            sharedHistory.pawn_entry(pos)[pos.piece_on(prevSq)][prevSq] << evalDiff * 14;
+            sharedHistory.pawn_entry(pos.pawn_key())[pos.piece_on(prevSq)][prevSq] << evalDiff * 14;
     }
 
 
@@ -1636,7 +1636,7 @@ moves_loop:  // When in check, search starts here
             {
                 int history = (961 * (*contHist[0])[movedPiece][move.to_sq()]
                                + 923 * (*contHist[1])[movedPiece][move.to_sq()]
-                               + 1012 * sharedHistory.pawn_entry(pos)[movedPiece][move.to_sq()])
+                               + 1012 * sharedHistory.pawn_entry(pos.pawn_key())[movedPiece][move.to_sq()])
                             / 1024;
 
                 // Continuation history based pruning
@@ -2014,7 +2014,7 @@ moves_loop:  // When in check, search starts here
         if (type_of(pos.piece_on(prevSq)) != PAWN && (ss - 1)->currentMove.type_of() != PROMOTION)
         {
             const int pawnBonus = (scaledBonus * 329) >> 13;
-            sharedHistory.pawn_entry(pos)[pos.piece_on(prevSq)][prevSq] << pawnBonus;
+            sharedHistory.pawn_entry(pos.pawn_key())[pos.piece_on(prevSq)][prevSq] << pawnBonus;
         }
     }
 
@@ -2542,7 +2542,7 @@ void update_quiet_histories(
 
     update_continuation_histories(ss, pos.moved_piece(move), move.to_sq(), bonus * 795 / 1024);
 
-    workerThread.sharedHistory.pawn_entry(pos)[pos.moved_piece(move)][move.to_sq()]
+    workerThread.sharedHistory.pawn_entry(pos.pawn_key())[pos.moved_piece(move)][move.to_sq()]
       << bonus * (bonus > -5 ? 1056 : 423) / 1024;
 }
 }

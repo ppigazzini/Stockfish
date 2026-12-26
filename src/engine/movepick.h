@@ -19,14 +19,22 @@
 #ifndef MOVEPICK_H_INCLUDED
 #define MOVEPICK_H_INCLUDED
 
+#include "bitboard.h"
 #include "history.h"
 #include "movegen.h"
+#include "position.h"
 #include "basetypes.h"
 #include "types.h"
 
 namespace Stockfish {
 
-class Position;
+// The capture history's entry for a move about to be played: what moves, where to,
+// whether that square is attacked, and what stands there.
+template<typename History>
+auto& capture_entry(History& history, const Position& pos, Move m, Bitboard threats) {
+    const Square to = m.to_sq();
+    return history[pos.moved_piece(m)][to][bool(threats & to)][type_of(pos.piece_on(to))];
+}
 
 // The MovePicker class is used to pick one legal move at a time from the
 // current position. The most important method is next_move(), which emits one
