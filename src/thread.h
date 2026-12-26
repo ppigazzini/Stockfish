@@ -136,7 +136,8 @@ class ThreadPool {
     void  wait_on_thread(usize threadId);
     usize num_threads() const;
     void  clear();
-    void  set(const NumaConfig& numaConfig,
+    void  set(const NumaConfig&  numaConfig,
+              const std::string& numaPolicy,
               Search::SharedState,
               const Search::SearchManager::UpdateContext&);
 

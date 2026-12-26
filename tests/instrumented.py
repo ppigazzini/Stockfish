@@ -251,6 +251,20 @@ class TestInteractive(metaclass=OrderedClassMembers):
     def test_set_threads_option(self):
         self.stockfish.send_command(f"setoption name Threads value {get_threads()}")
 
+    # An invalid NumaPolicy keeps the previous one, and with it the thread binding.
+    def test_invalid_numa_policy_keeps_thread_binding(self):
+        self.stockfish.send_command("setoption name NumaPolicy value none")
+        self.stockfish.send_command("setoption name NumaPolicy value x")
+        self.stockfish.expect("info string NumaPolicy: invalid value 'x'*")
+        self.stockfish.send_command("setoption name Threads value 2")
+        self.stockfish.expect_for_line_matching(
+            "info string Using 2 threads*", "info string Using 2 threads"
+        )
+
+        # Later tests rely on the default, do not leak the options into them.
+        self.stockfish.send_command("setoption name NumaPolicy value auto")
+        self.stockfish.send_command(f"setoption name Threads value {get_threads()}")
+
     def test_ucinewgame_and_startpos_nodes_1000(self):
         self.stockfish.send_command("ucinewgame")
         self.stockfish.send_command("position startpos")
