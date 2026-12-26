@@ -219,15 +219,16 @@ rather than leaving it silently exempt. `linkcheck.sh` reads the same mapping an
 in no zone, so its green over such a file rests on `depcheck.sh` having refused it.
 `tests/zones.sh` holds the mapping and both checks read it.
 
-**Both edges out of the engine are checked at the include and again at the symbol**, and five
-baselines are read together. `./tests/depcheck.sh` reads `#include` lines and asks three
-questions, one per row -- `grep -n '^check_rule ' tests/depcheck.sh` is the list:
+**Both edges out of the engine are checked at the include and again at the symbol**, each check
+with baselines of its own. `./tests/depcheck.sh` reads `#include` lines and asks one question per
+row -- `grep -nE '^check_(rule|edges) ' tests/depcheck.sh` is the list:
 
 | edge | baseline | holds |
 |---|---|---|
 | engine -> shell | `tests/depcheck.baseline` | one entry, `types.h -> tune.h`, deliberate rather than debt |
 | engine -> platform | `tests/depcheck-platform.baseline` | empty |
 | platform -> shell | `tests/depcheck-platform-shell.baseline` | empty |
+| a cycle inside a zone | `tests/depcheck-cycles.baseline` | the edges of each cycle the tree still has, with what it would take to cut them |
 
 `./tests/linkcheck.sh` asks the first two of those questions of symbols instead, against
 `tests/linkcheck.baseline` and `tests/linkcheck-platform.baseline`, both empty. A baseline
@@ -568,7 +569,7 @@ different artifact, and each is blind where the next one sees.
 
 | gate | what it proves here | owned by |
 |---|---|---|
-| `tests/depcheck.sh` | no engine file includes a shell or platform header, and no platform file includes a shell header | this page |
+| `tests/depcheck.sh` | no engine file includes a shell or platform header, no platform file includes a shell header, and no include closes a new cycle between components | this page |
 | `tests/buildcoverage.sh` | every tracked source is named by the build, which is what makes the two symbol checks mean anything | this page |
 | `tests/linkcheck.sh` | no object built from an engine file references a symbol only a shell or platform object defines | this page |
 | `tests/enginelink.sh` | `engine/` links alone against a stub `main`, and every seam default actually runs | this page |
@@ -638,7 +639,7 @@ A zone is a **directory** under `src/` (`tests/zones.sh`), so a file joins one b
 put. That is why the gate also reports **files in no zone**: a file added outside all three
 matches no rule, and without that check it would be silently exempt rather than caught.
 
-**Three** edges are checked, because each is a defect rather than a choice. Two out of the
+Three edges between zones are checked, because each is a defect rather than a choice. Two out of the
 engine: an engine file that includes a shell header, and one that includes a platform header.
 One out of the platform: a platform file that includes a shell header, which is the direction
 nothing looked at for longest. Platform depending on engine is the intended direction, and
@@ -685,6 +686,18 @@ One entry is not debt. `types.h -> tune.h` is deliberate -- the include sits aft
 own `#endif` so the SPSA macros reach anywhere `types.h` does, and removing it would make every
 future tuning run add an include first. It is baselined with that reason rather than exempted,
 so it stays visible.
+
+**Inside the zones it refuses a new cycle.** Two components that include each other cannot be
+tested, or read, one below the other. A component is a `.h` with its `.cpp`, because that is where
+the cycles are: no two headers here include each other, directly or through others. The baseline
+holds every edge of a cycle rather than the cycle, so an edge added inside a known one fails too:
+
+```sh
+grep -vE '^(#|$)' tests/depcheck-cycles.baseline
+```
+
+**To cut a cycle, move the type or the code both sides need below them.** A forward declaration in
+place of the include turns the gate green and leaves the dependency where it was, at the link.
 
 **It reads includes, not the link.** A file that names no shell header but takes a shell type
 through a template parameter, or reaches one transitively through a platform header, passes.

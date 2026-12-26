@@ -100,5 +100,5 @@ repos:
         name: tests/depcheck.sh
         entry: ./tests/depcheck.sh
         language: system
-        files: '^src/.*\.(cpp|h)$|^tests/depcheck\.baseline$'
+        files: '^src/.*\.(cpp|h)$|^tests/depcheck.*\.baseline$'
         pass_filenames: false

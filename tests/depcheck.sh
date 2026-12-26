@@ -53,6 +53,15 @@
 # three joins no zone, so the unassigned-file check below has to fail on it: a
 # file in no zone matches no rule here and would otherwise be silently exempt.
 #
+# A FOURTH rule looks inside the zones, where the three above say nothing. Two
+# components that include each other cannot be tested, or understood, one below the
+# other, so an include that closes a cycle is a defect too. A component is a `.h`
+# with its `.cpp`: headers that form no cycle among themselves still hide one when
+# each `.cpp` includes the other's header.
+#
+# The rule lists the EDGES inside each cycle, not the cycles. A list of cycles stays
+# the same when a known cycle gains an edge, and that edge is one more to cut later.
+#
 # The baseline expires in both directions. A violation not in it fails, and an
 # entry in it that no longer happens fails too -- a fixed edge that stays listed
 # is how a baseline turns from a debt register into a permanent excuse.
@@ -67,6 +76,7 @@ cd "$ROOT" || exit 2
 BASELINE=tests/depcheck.baseline
 BASELINE_PLATFORM=tests/depcheck-platform.baseline
 BASELINE_PLATFORM_SHELL=tests/depcheck-platform-shell.baseline
+BASELINE_CYCLES=tests/depcheck-cycles.baseline
 
 # Through $ROOT, and NOT through $(dirname "${BASH_SOURCE[0]}"). The cd above
 # has already run, so a relative invocation path no longer resolves: AGENTS.md
@@ -77,6 +87,7 @@ BASELINE_PLATFORM_SHELL=tests/depcheck-platform-shell.baseline
 source "$ROOT/tests/zones.sh" || exit 2
 
 command -v git >/dev/null || { echo "depcheck: SKIPPED -- no git" >&2; exit 2; }
+command -v python3 >/dev/null || { echo "depcheck: SKIPPED -- no python3" >&2; exit 2; }
 
 FILES=$(git ls-files 'src/*.h' 'src/*.cpp' 'src/**/*.h' 'src/**/*.cpp')
 [ -n "$FILES" ] || { echo "depcheck: SKIPPED -- no sources listed" >&2; exit 2; }
@@ -135,15 +146,48 @@ edges_out_of() {
     done | sort -u
 }
 
+# Every include between two components that can each reach the other. Resolves the
+# path an include spells, so conditional includes count as taken.
+edges_in_cycles() {
+    printf '%s\n' "$FILES" | python3 -c '
+import os, re, sys
+files = [f for f in sys.stdin.read().split() if f.split("/")[1] in ("engine", "platform", "shell")]
+def component(f):
+    return f[len("src/"):].rsplit(".", 1)[0]
+known, uses = set(files), {}
+for f in files:
+    for inc in re.findall(r"^\s*#\s*include\s+\"([^\"]+)\"", open(f, encoding="utf8").read(), re.M):
+        t = os.path.normpath(os.path.join(os.path.dirname(f), inc))
+        if t in known and component(t) != component(f):
+            uses.setdefault(component(f), set()).add(component(t))
+def reach(start):
+    seen, todo = set(), [start]
+    while todo:
+        for n in uses.get(todo.pop(), ()):
+            if n not in seen:
+                seen.add(n)
+                todo.append(n)
+    return seen
+below = {c: reach(c) for c in uses}
+for a in uses:
+    for b in uses[a]:
+        if a in below.get(b, ()):
+            print(a, "->", b)
+' | sort -u
+}
+
 rc=0
 
 # $1 source zone   $2 target zone   $3 baseline path
 check_rule() {
-    local from=$1 want=$2 baseline=$3 violations known new gone n_known
-    local label="$from -> $want"
+    check_edges "$1 -> $2" "$1 files that include a $2 header" "$3" "$(edges_out_of "$1" "$2")"
+}
+
+# $1 label   $2 heading   $3 baseline path   $4 the edges found, one per line
+check_edges() {
+    local label=$1 heading=$2 baseline=$3 violations=$4 known new gone n_known
     echo
-    echo "== $from files that include a $want header =="
-    violations=$(edges_out_of "$from" "$want")
+    echo "== $heading =="
 
     if [ -f "$baseline" ]; then
         known=$(grep -vE '^\s*(#|$)' "$baseline" | sort -u)
@@ -235,6 +279,9 @@ check_rule engine   platform "$BASELINE_PLATFORM"
 # LimitsType carried UCI wire format. Severing the TYPE closed the include, and
 # this baseline ships EMPTY and is meant to stay that way.
 check_rule platform shell    "$BASELINE_PLATFORM_SHELL"
+
+check_edges "cycle" "includes that close a cycle between components" "$BASELINE_CYCLES" \
+            "$(edges_in_cycles)"
 
 echo
 [ "$unassigned" = 0 ] || { echo "depcheck: $unassigned file(s) in no zone -- move them into a zone directory"; rc=1; }

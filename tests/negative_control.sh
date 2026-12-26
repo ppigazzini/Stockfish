@@ -1199,6 +1199,36 @@ movegen.cpp -> uci.h'
     restore
 fi
 
+row depcheck-cycle static
+if selected depcheck-cycle; then
+    # Three mutants. The first makes a new cycle, and a large one: bitboard.h is
+    # below most of the engine. The second adds an edge INSIDE a cycle the baseline
+    # knows, which a list of cycles would not notice. The third is the stale entry.
+    echo "negative-control: depcheck    -- an include that closes a cycle"
+    for m in new inside stale; do
+        case $m in
+            new)    mutate src/engine/bitboard.cpp '#include "bitboard.h"
+' '#include "bitboard.h"
+#include "search.h"
+' ;;
+            inside) mutate src/engine/movegen.cpp '#include "movegen.h"
+' '#include "movegen.h"
+#include "history.h"
+' ;;
+            stale)  mutate tests/depcheck-cycles.baseline '
+engine/history -> engine/position' '
+engine/history -> engine/position
+engine/tt -> engine/search' ;;
+        esac
+        if ./tests/depcheck.sh >/dev/null 2>&1; then
+            echo "  NOT DETECTED -- $m"; FAIL=$((FAIL+1))
+        else
+            echo "  ok, red (1)  $m"; PASS=$((PASS+1))
+        fi
+        restore
+    done
+fi
+
 row depcheck-platform static
 if selected depcheck-platform; then
     # The rule linkcheck cannot replace. A header-carried dependency leaves no

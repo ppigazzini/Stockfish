@@ -1,0 +1,34 @@
+# Includes that close a cycle between components, a component being a `.h` with its
+# `.cpp`. Every edge inside a cycle is here, so a cycle that gains one fails.
+
+# search.h holds a TimeManagement; timeman.cpp takes search.h for LimitsType alone.
+engine/search -> engine/timeman
+engine/timeman -> engine/search
+
+# transform() takes the accumulator stack to bring it up to date before reading it.
+engine/nnue/nnue_accumulator -> engine/nnue/nnue_feature_transformer
+engine/nnue/nnue_feature_transformer -> engine/nnue/nnue_accumulator
+
+# legal() and is_draw() ask the move generator, which generates from a Position.
+# do_move() prefetches the history rows the next node reads, and picks them by key.
+engine/history -> engine/position
+engine/movegen -> engine/position
+engine/position -> engine/history
+engine/position -> engine/movegen
+
+# evaluate.h owns the net's default name and must: the Makefile and fishtest read it
+# there. network.cpp embeds that file, and evaluate.cpp calls the network.
+engine/evaluate -> engine/nnue/network
+engine/evaluate -> engine/nnue/nnue_misc
+engine/nnue/network -> engine/evaluate
+engine/nnue/network -> engine/nnue/nnue_misc
+engine/nnue/nnue_misc -> engine/evaluate
+engine/nnue/nnue_misc -> engine/nnue/network
+
+# uci.h declares to_move and StartFEN, which the session and perft use.
+shell/benchmark -> shell/engine
+shell/engine -> shell/perft
+shell/engine -> shell/uci
+shell/perft -> shell/uci
+shell/uci -> shell/benchmark
+shell/uci -> shell/engine
