@@ -42,6 +42,7 @@
 #include "../evaluate.h"
 #include "../position.h"
 #include "../types.h"
+#include "nnue_accumulator.h"
 #include "nnue_architecture.h"
 #include "nnue_common.h"
 #include "nnue_misc.h"
@@ -167,7 +168,9 @@ Value Network::evaluate(const Position&    pos,
 
     const int bucket = layer_stack(pos);
 
-    featureTransformer.transform(pos, accumulatorStack, cache, transformedFeatures, nnzInfo);
+    accumulatorStack.evaluate(pos, featureTransformer, cache);
+    const auto& accumulation = accumulatorStack.latest().accumulation;
+    featureTransformer.transform(accumulation, pos.side_to_move(), transformedFeatures, nnzInfo);
     const auto positional = network[bucket].propagate(transformedFeatures, nnzInfo);
     return static_cast<Value>(positional);
 }
@@ -239,7 +242,9 @@ NnueEvalTrace Network::trace_evaluate(const Position&    pos,
     t.layerStacks   = storedLayerStacks;
 
     NNZInfo<L1> nnzInfo;
-    featureTransformer.transform(pos, accumulatorStack, cache, transformedFeatures, nnzInfo);
+    accumulatorStack.evaluate(pos, featureTransformer, cache);
+    const auto& accumulation = accumulatorStack.latest().accumulation;
+    featureTransformer.transform(accumulation, pos.side_to_move(), transformedFeatures, nnzInfo);
 
     for (IndexType b = 0; b < storedLayerStacks; ++b)
     {

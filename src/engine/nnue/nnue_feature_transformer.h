@@ -27,10 +27,8 @@
 #include <iosfwd>
 #include <iterator>
 
-#include "../position.h"
 #include "../compiler.h"
 #include "../types.h"
-#include "nnue_accumulator.h"
 #include "nnue_architecture.h"
 #include "nnue_common.h"
 #include "simd.h"
@@ -180,17 +178,13 @@ class FeatureTransformer {
         return &weights[usize(PSQFeatureSet::block_offset(block)) * HalfDimensions];
     }
 
-    // Convert input features
-    void transform(const Position&                             pos,
-                   AccumulatorStack&                           accumulatorStack,
-                   AccumulatorCaches&                          cache,
-                   OutputType*                                 output,
-                   [[maybe_unused]] NNZInfo<OutputDimensions>& nnzInfo) const {
-        accumulatorStack.evaluate(pos, *this, cache);
-        const auto& accumulatorState = accumulatorStack.latest();
-
-        const Color perspectives[2] = {pos.side_to_move(), ~pos.side_to_move()};
-        const auto& accumulation    = accumulatorState.accumulation;
+    // Convert an accumulation to the input of the first layer, the side to move
+    // first. Bring the accumulation up to date before the call.
+    void transform(const std::array<std::array<i16, HalfDimensions>, COLOR_NB>& accumulation,
+                   Color                                                        sideToMove,
+                   OutputType*                                                  output,
+                   [[maybe_unused]] NNZInfo<OutputDimensions>&                  nnzInfo) const {
+        const Color perspectives[2] = {sideToMove, ~sideToMove};
 
         // The perspective loop has a trip count of two known at compile time and gcc rolls
         // it, one level out from the j loop straight-lined below.

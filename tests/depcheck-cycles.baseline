@@ -1,10 +1,6 @@
 # Includes that close a cycle between components, a component being a `.h` with its
 # `.cpp`. Every edge inside a cycle is here, so a cycle that gains one fails.
 
-# transform() takes the accumulator stack to bring it up to date before reading it.
-engine/nnue/nnue_accumulator -> engine/nnue/nnue_feature_transformer
-engine/nnue/nnue_feature_transformer -> engine/nnue/nnue_accumulator
-
 # legal() and is_draw() ask the move generator, which generates from a Position.
 # do_move() prefetches the history rows the next node reads, and picks them by key.
 engine/history -> engine/position
