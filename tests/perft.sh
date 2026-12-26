@@ -37,7 +37,8 @@ if {$chess960 == "true"} {
 }
 send "position $pos\ngo perft $depth\n"
 expect {
-  "Nodes searched: $result" {}
+  "Nodes searched: $result\[\r\n]" {}
+  -re {Nodes searched: [0-9]+[\r\n]} {puts "MISMATCH: Expected $result nodes"; exit 1}
   timeout {puts "TIMEOUT: Expected $result nodes"; exit 1}
   eof {puts "EOF: Stockfish crashed"; exit 2}
 }
