@@ -54,13 +54,20 @@ jobs:
         working-directory: src
         run: make net
 
+      # The checkout belongs to another user than the container's, and git reads no
+      # history from such a tree. The container's default shell is not bash.
       - name: Extract the bench number from the commit history
         working-directory: src
+        shell: bash
         run: |
-          for hash in $(git rev-list -100 HEAD); do
-            benchref=$(git show -s $hash | tac | grep -m 1 -o -x '[[:space:]]*\b[Bb]ench[ :]\+[1-9][0-9]\{5,7\}\b[[:space:]]*' | sed 's/[^0-9]//g') && break || true
-          done
-          [[ -n "$benchref" ]] && echo "benchref=$benchref" >> $GITHUB_ENV && echo "From commit: $hash" && echo "Reference bench: $benchref" || echo "No bench found"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          # See tests.yml for why this is one `git log` and an anchored regex,
+          # captured before it is matched rather than piped into `grep -m1`.
+          history=$(git log --format=%b)
+          benchref=$(grep -m1 -oE '^Bench: *[1-9][0-9]{5,7}$' <<< "$history" | grep -oE '[0-9]+' || true)
+          [[ -n "$benchref" ]] || { echo "No Bench: footer anywhere in the history -- refusing to run the anchor lanes against an empty reference"; exit 1; }
+          echo "benchref=$benchref" >> $GITHUB_ENV
+          echo "Reference bench: $benchref"
 
       - name: Build avx2 binary
         working-directory: src
@@ -71,4 +78,4 @@ jobs:
 
       - name: Check bench signature
         working-directory: src
-        run: ../tests/signature.sh $benchref
+        run: ../tests/signature.sh "$benchref"

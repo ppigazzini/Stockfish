@@ -386,17 +386,12 @@ git log --format=%b | grep -E 'Bench: *[0-9]+' | grep -vxE 'Bench: *[1-9][0-9]{5
 Such a reader returns the right value exactly as long as the line it landed on happens to quote
 the current anchor.
 
-Every workflow that benches carries its own copy of the reader. All but one are one
-`git log --format=%b` captured into a variable with `^Bench: *<n>$` anchored on both ends,
-which is what the rule says and what `AGENTS.md`'s own command does. The exception is
-`avx2_compilers.yml`, which carries upstream's reader: it walks `git rev-list -100 HEAD` and
-accepts `bench <n>` with whitespace on either side, so it is bounded and an indented evidence
-row satisfies it. Check the second half rather than assume it -- prose describing a regex is not
-the regex:
-
-```sh
-grep -nE "grep -m ?1 .*ench" AGENTS.md .github/workflows/*.yml
-```
+**Every lane reads it the same way, and stops when it finds nothing.** Each workflow that
+benches carries its own copy of the reader: one `git log --format=%b` captured into a variable,
+`^Bench: *<n>$` anchored on both ends, and `exit 1` on an empty answer. The gate refuses a copy
+of another shape, a copy that goes on without an answer, and a step that passes `$benchref`
+unquoted. The last is the one that costs: unquoted and empty it is no argument, and
+`tests/signature.sh` without an argument prints a number, compares nothing and exits 0.
 
 Dispatched by `docs.yml`, whose checkout takes `fetch-depth: 0` for it. The gate scans commit
 bodies, so a shallow clone hands it fewer to scan and it reports clean over the ones it never

@@ -1452,6 +1452,24 @@ if selected anchor-stale; then
     restore
 fi
 
+row anchor-lane static
+if selected anchor-lane; then
+    # An unquoted empty reference is no argument at all: signature.sh then prints a
+    # number, compares nothing and exits 0. The second mutant is a reader that finds
+    # nothing and goes on, which hands the first one its empty value.
+    echo "negative-control: anchor      -- a lane that passes without the anchor"
+    lane=.github/workflows/avx2_compilers.yml
+    for m in 'signature.sh "$benchref"|signature.sh $benchref' 'exit 1; }|true; }'; do
+        mutate "$lane" "${m%%|*}" "${m#*|}"
+        if ./tests/anchor.sh >/dev/null 2>&1; then
+            echo "  NOT DETECTED -- ${m#*|}"; FAIL=$((FAIL+1))
+        else
+            echo "  ok, red (1)"; PASS=$((PASS+1))
+        fi
+        restore
+    done
+fi
+
 row syncstatus static
 if selected syncstatus; then
     # A sync commit cannot be planted, a pin can: one back, the branch carries a

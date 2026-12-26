@@ -175,6 +175,38 @@ else
     echo "  ok"
 fi
 
+# ---- 3. every lane reads it, and a lane that finds nothing stops
+#
+# signature.sh with no argument prints the count, compares nothing and exits 0.
+# An unquoted empty reference IS no argument, so a lane whose reader found nothing
+# passes. Each workflow carries its own copy of the reader, and a copy can drift
+# alone.
+echo
+echo "== lanes that can pass without the anchor =="
+READER="benchref=\$(grep -m1 -oE '^Bench: *[1-9][0-9]{5,7}\$' <<< \"\$history\" | grep -oE '[0-9]+' || true)"
+# shellcheck disable=SC2016
+# The patterns match a workflow's own text, where $benchref is unexpanded.
+odd=$(
+    # A step that hands the reference on, and does not quote it.
+    grep -nE 'signature\.sh|\.sh .*\$benchref' .github/workflows/*.yml \
+      | grep -vE ':[0-9]+: *#' | grep -vF '"$benchref"' | sed 's/$/   <- not "$benchref"/'
+    # A reader of any other shape.
+    grep -nE '^ *benchref=|&& *benchref=' .github/workflows/*.yml \
+      | grep -vF "$READER" | sed 's/$/   <- not the shared reader/'
+    # A reader that goes on without an answer.
+    for f in .github/workflows/*.yml; do
+        reads=$(grep -cF "$READER" "$f")
+        stops=$(grep -cE '\[ -n "\$benchref" \]\]? \|\| \{ .*exit 1; \}$' "$f")
+        [ "$reads" = "$stops" ] || echo "$f: $reads reader(s), $stops of them exit 1 on an empty answer"
+    done
+)
+if [ -n "$odd" ]; then
+    printf '%s\n' "$odd" | sed 's/^/  LANE     /'
+    rc=1
+else
+    echo "  none"
+fi
+
 echo
 [ "$rc" = 0 ] && echo "anchor: clean" || echo "anchor: FINDINGS"
 exit "$rc"
