@@ -67,7 +67,7 @@ ExtMove* generate(const Position& pos, ExtMove* moveList);
 // generations visiting 65,420,816 sliders, 3.296 apiece, of which 5,205,030 are
 // quiet lists that a capture list has already paid for.
 //
-// The cache is positional, not keyed: generate_all() walks bishops, then rooks,
+// The cache is positional, not keyed: generate_list() walks bishops, then rooks,
 // then queens, each type's unpinned pieces before its pinned ones and each by
 // ascending square. The piece sets and the pins are identical between the two
 // calls, so the k-th set filled is the k-th set read. Sixteen entries is the

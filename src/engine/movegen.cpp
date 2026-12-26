@@ -92,7 +92,7 @@ inline Dst* splat_moves(Dst* moveList, Square from, Bitboard to_bb) {
 // popcount() returns int, and a lea -- five instructions to rebuild a pointer
 // the cursor already held. It is 67 of the 77 register-to-register sign
 // extensions in MovePicker::generate_stage() and all 51 in the two out-of-line
-// generate_body clones, and 149 popcounts in this translation unit alone.
+// generate_list clones, and 149 popcounts in this translation unit alone.
 //
 // Naming the end pointer ahead of the walk kills the cursor at the loop's exit
 // and leaves to_bb free to be destroyed by the walk rather than held alive for
@@ -331,13 +331,17 @@ Dst* generate_moves(const Position&              pos,
 }
 
 
-template<GenType Type, SliderCacheMode CM = NoSliderCache, class Dst = Move>
-Dst* generate_all(const Position& pos, Dst* moveList, Color us, SliderCache* sc = nullptr) {
+// The body of every generate() below, written once for both destination types
+// and for the lists that share their sliders.
+template<GenType Type, SliderCacheMode CM = NoSliderCache, class Dst>
+Dst* generate_list(const Position& pos, Dst* moveList, SliderCache* sc = nullptr) {
 
-    static_assert(Type != ALL, "Unsupported type in generate_all()");
+    static_assert(Type != ALL, "Unsupported type in generate()");
     static_assert(CM == NoSliderCache || Type == CAPTURES || Type == QUIETS,
                   "only the capture list and the quiet list of one node share sliders");
+    assert((Type == EVASIONS) == bool(pos.checkers()));
 
+    const Color  us  = pos.side_to_move();
     const Square ksq = pos.square<KING>(us);
     Bitboard     target;
     int          next = 0;
@@ -383,29 +387,6 @@ Dst* generate_all(const Position& pos, Dst* moveList, Color us, SliderCache* sc 
     return moveList;
 }
 
-// The entry checks, written once for both destination types.
-template<GenType Type, class Dst>
-Dst* generate_body(const Position& pos, Dst* moveList) {
-
-    static_assert(Type != ALL, "Unsupported type in generate()");
-    assert((Type == EVASIONS) == bool(pos.checkers()));
-
-    Color us = pos.side_to_move();
-
-    return generate_all<Type, NoSliderCache, Dst>(pos, moveList, us);
-}
-
-template<GenType Type, SliderCacheMode CM, class Dst>
-Dst* generate_cached_body(const Position& pos, Dst* moveList, SliderCache& sc) {
-
-    static_assert(Type == CAPTURES || Type == QUIETS, "Unsupported type in generate_cached()");
-    assert((Type == EVASIONS) == bool(pos.checkers()));
-
-    Color us = pos.side_to_move();
-
-    return generate_all<Type, CM, Dst>(pos, moveList, us, &sc);
-}
-
 }  // namespace
 
 
@@ -416,12 +397,12 @@ Dst* generate_cached_body(const Position& pos, Dst* moveList, SliderCache& sc) {
 // Returns a pointer to the end of the move list.
 template<GenType Type>
 Move* generate(const Position& pos, Move* moveList) {
-    return generate_body<Type>(pos, moveList);
+    return generate_list<Type>(pos, moveList);
 }
 
 template<GenType Type>
 ExtMove* generate(const Position& pos, ExtMove* moveList) {
-    return generate_body<Type>(pos, moveList);
+    return generate_list<Type>(pos, moveList);
 }
 
 // The same generator, with the slider sets written on the capture list and read
@@ -430,12 +411,12 @@ ExtMove* generate(const Position& pos, ExtMove* moveList) {
 // the codegen they had.
 template<GenType Type, SliderCacheMode CM>
 Move* generate_cached(const Position& pos, Move* moveList, SliderCache& sc) {
-    return generate_cached_body<Type, CM>(pos, moveList, sc);
+    return generate_list<Type, CM>(pos, moveList, &sc);
 }
 
 template<GenType Type, SliderCacheMode CM>
 ExtMove* generate_cached(const Position& pos, ExtMove* moveList, SliderCache& sc) {
-    return generate_cached_body<Type, CM>(pos, moveList, sc);
+    return generate_list<Type, CM>(pos, moveList, &sc);
 }
 
 // Explicit template instantiations. The picker's three generating stages take

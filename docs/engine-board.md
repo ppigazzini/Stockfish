@@ -297,7 +297,7 @@ check and otherwise the captures followed by the quiets, with nothing filtered o
 in `movegen.h` is the wrapper that owns the buffer.
 
 Only the pawn generator is templated on colour, which is what folds its push directions and
-promotion ranks to constants. `generate_moves` and `generate_all` take the colour at run time, so
+promotion ranks to constants. `generate_moves` and `generate_list` take the colour at run time, so
 each `GenType` is one instantiation of them rather than two.
 
 **Legal by construction.** Every list the generator returns is legal, so no generated move is
@@ -340,7 +340,7 @@ them, and whether they fill the cache anyway is chosen per compiler, by what eac
 makes cheaper: `SF_QCAPTURE_FILLS_SLIDERS` in `movegen.h`.
 
 **Under check, evasions are one set.** No capture/quiet split: there are few evasions and omitting
-any is unsound. Under *double* check `generate_all` skips the non-king generators entirely, because
+any is unsound. Under *double* check `generate_list` skips the non-king generators entirely, because
 no interposition or capture can answer two checkers. Otherwise the target mask is
 `between_bb(ksq, lsb(checkers))`, which includes the checker's own square, so captures of the
 checker are in the same sweep.
