@@ -264,7 +264,7 @@ void Engine::go(Search::LimitsType& limits, const std::vector<std::string>& sear
     // first search-path read of a string field turns the same race into a
     // use-after-free. The UCI specification says `go` arrives only when the
     // engine is idle; uci.cpp accepts one whenever it is sent.
-    wait_for_search_finished();
+    finish_search();
 
     // AFTER the wait, for the same reason searchOptions is assigned after it:
     // to_move walks MoveList<ALL>(pos), and a search still running owns pos.
@@ -281,12 +281,27 @@ void Engine::go(Search::LimitsType& limits, const std::vector<std::string>& sear
     verify_network();
 
     searchOptions = search_options();
+
+    // `mate` is not a bound: it ends the search only once a mate is found. Neither
+    // is the other side's clock, which no search here runs on.
+    searchIsBounded = !limits.infinite
+                   && (limits.depth || limits.nodes || limits.movetime
+                       || limits.time[pos.side_to_move()]);
+
     threads.start_thinking(searchOptions, pos, limits);
 }
 void Engine::stop() { threads.stop = true; }
 
-void Engine::search_clear() {
+// Let a bounded search run to its end: a script that pipes `go depth 20` and then
+// `ucinewgame` or another `go` expects the depth it asked for.
+void Engine::finish_search() {
+    if (!searchIsBounded || threads.main_manager()->ponder)
+        stop();
     wait_for_search_finished();
+}
+
+void Engine::search_clear() {
+    finish_search();
 
     // TODO: does not work with multiple instances
     Tablebases::init(options["SyzygyPath"]);  // Free mapped files

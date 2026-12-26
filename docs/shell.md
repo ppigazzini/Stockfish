@@ -168,8 +168,8 @@ mid-search must end the process rather than leave a detached search running.
 **`setoption` goes through `UCIEngine::apply_idle`**, which stops the search, waits for it, then
 applies the change. `export_net` writes the embedded file and touches nothing a worker holds, so it
 does not stop the search. `ucinewgame` clears the table and the histories every worker holds, unless
-no search has run since the last clear, and does not go through it either --
-[the deadlock below](#the-deadlock-a-handler-that-waits-can-reach) is what that costs:
+no search has run since the last clear, and
+[waits for a search that has a limit](#what-a-command-does-to-a-running-search):
 
 ```sh
 git grep -n 'apply_idle' -- src
@@ -185,7 +185,7 @@ option pushed mid-ponder is applied **and** a `bestmove` comes back, where refus
 neither and no way to tell which. The cost is that such an option ends the ponder.
 
 **`position` and `go` do not go through it**, and that is not an oversight but it is a sharp edge.
-`Engine::go` waits for the previous search itself before it touches `searchOptions` or resolves
+`Engine::go` finishes the previous search itself before it touches `searchOptions` or resolves
 `searchmoves`; `Engine::set_position` does not wait at all. Both can therefore reach
 `UCIEngine::terminate_on_critical_error` with a search running -- an unparsable FEN during
 `go infinite` -- which is why that function stops and joins the search before `std::exit`. Without
@@ -301,41 +301,27 @@ return thread-allocation text on success; `Hash`, `SyzygyPath`, `EvalFile`, `Cle
 `Debug Log File` all return `std::nullopt` unconditionally, so a `Hash` allocation that fails or a
 `SyzygyPath` that names nothing is not reported through this path at all.
 
-### The deadlock a handler that waits can reach
+### What a command does to a running search
 
-**Not fixed.** Four lines against a stock binary:
+| the search running | `setoption` | `go`, `ucinewgame` |
+|---|---|---|
+| has no limit: `go infinite`, `go ponder`, `go`, `go mate` | stops it | stops it |
+| has one: `depth`, `nodes`, `movetime`, or a clock for the side to move | stops it | waits for its end |
 
-```sh
-printf 'uci\nisready\ngo infinite\nucinewgame\nquit\n' | ./src/stockfish
-```
+`Engine::finish_search` is the third column, and both halves of it are needed. The handlers run on
+the **UCI reader thread**, the only one that can read a `stop`, so waiting there for a search with no
+limit never returns, and `stop` and `quit` are never read again. Stopping every search instead cuts a
+script short: in `go depth 20`, `ucinewgame`, `go depth 20` the first search would answer from depth 1,
+with exit code 0 and nothing to say so.
 
-The engine never exits. It is not slow -- it is unreachable: once the reader blocks, `stop` and
-`quit` are never read, so nothing in the protocol can recover it.
+**`mate` is not a limit.** It ends the search only when a mate is found.
 
-`Engine::search_clear` (`src/shell/engine.cpp`) opens with `wait_for_search_finished()`, and
-`ucinewgame` calls it straight from `UCIEngine::loop`, on the **UCI reader thread** -- the only
-thread that would ever read the `stop` that releases the wait. The reader blocks waiting for a
-search that only the reader could end.
+**A search with a limit still delays the reader.** After `go movetime 60000` and `ucinewgame`, an
+`isready` is answered when the minute is over. A GUI that does not want to wait sends `stop` first.
 
-The boundary is exactly whether the search ends by itself, or is stopped first:
-
-| after `go infinite` | after `go depth 20` |
-|---|---|
-| `ucinewgame` hangs | returns normally |
-| `stop` first, then `ucinewgame` returns normally | -- |
-| `setoption name Hash value 32` returns normally: `apply_idle` stops the search first | returns normally |
-
-`Engine::resize_threads` and `Engine::set_tt_size` open with the same wait. They are safe from
-`setoption` only because `apply_idle` stops the search before any handler runs; a new caller that
-reaches either without stopping first inherits the hang.
-
-**A GUI that sends `stop` before starting a new game does not produce this**, and that is the
-honest limit on its severity. It is still a state from which the protocol offers no way out,
-reachable in four lines from a stock binary, and `tests/liveness.sh` has no case for it.
-
-A harness driving this surface must guard against generating an unbounded `go` with no `stop`
-behind it, or it hangs on this behaviour rather than reporting it -- and a leading empty token
-makes a generated line read as `" go"`, which a guard matching on the first character misses.
+`Engine::resize_threads` and `Engine::set_tt_size` open with a plain wait. They are safe because
+`apply_idle` has stopped the search before an option's handler runs. A new caller that can meet a
+running search calls `finish_search` instead.
 
 ## Bench, and why its shape is fixed
 
@@ -518,17 +504,19 @@ skips that one case and the lane prints a warning naming it.
 DEADLINE=8 ./tests/liveness.sh     # the deadline is the gate; default 20s
 ```
 
-Asks one question of five cases: after a command sent mid-search, does the engine still answer?
+Asks one question of each case: after a command sent mid-search, does the engine still answer?
 
 **Every other gate compares against a known-good answer and is therefore blind to a hang.**
 `golden.sh` compares text, `instrumented.py` looks for substrings, `signature.sh` counts nodes; to
 all three a wedged engine is the harness timing out, and a harness timeout is a rig fault rather
-than a detection. The five cases are four defects of exactly that class, each held answered: a
-`setoption` during `go infinite` (twice, once for `Hash` and once for `NumaPolicy`), an
-`export_net` under live workers, a `go movetime 0`, and a critical error raised while workers sit
-inside a tablebase probe. None of them changes an answer; each would stop there being one. The
-`ucinewgame` hang [above](#the-deadlock-a-handler-that-waits-can-reach) is of the same class and
-is not a case.
+than a detection. The cases are defects of exactly that class, each held answered: a `setoption`
+during `go infinite` (twice, once for `Hash` and once for `NumaPolicy`), a `ucinewgame` and a second
+`go` during each kind of search that has no limit, an `export_net` under live workers, a
+`go movetime 0`, and a critical error raised while workers sit inside a tablebase probe. None of them
+changes an answer; each would stop there being one.
+
+`tests/fuzz.py` looks for the cases nobody listed: its UCI harness leaves half of its endless searches
+without a `stop` behind them.
 
 So the deadline is not a detail of the gate, it is the gate. `tests/uci_driver.py during` owns it
 and reports HANG explicitly; this script is the case table.

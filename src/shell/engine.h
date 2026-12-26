@@ -90,6 +90,9 @@ class Engine {
 
     // blocking call to wait for search to finish
     void wait_for_search_finished() const;
+    // Wait too, but stop a search that has no limit of its own first. For a caller
+    // on the thread that reads `stop`: nothing else could end that search.
+    void finish_search();
     // set a new position, moves are in UCI format
     std::optional<PositionSetError> set_position(const std::string&              fen,
                                                  const std::vector<std::string>& moves);
@@ -177,6 +180,7 @@ class Engine {
     Eval::NNUE::EvalFile                              networkFile;
     LazyNumaReplicatedSystemWide<Eval::NNUE::Network> network;
     bool dirty = false;  // have histories and tt been modified since the last clear?
+    bool searchIsBounded = true;  // does the last search end without a stop?
 
     Search::SearchManager::UpdateContext  updateContext;
     std::function<void(std::string_view)> onVerifyNetwork;

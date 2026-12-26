@@ -12,10 +12,10 @@
 # harness timeout is a rig fault rather than a detection unless something owns
 # the deadline and calls it a hang.
 #
-# WHY A DEADLINE IS THE WHOLE GATE. Four defects on this branch's register are
-# "the engine does not come back": a setoption during `go infinite`, an
-# export_net under live workers, a `go movetime 0`, and a critical error raised
-# while search threads sit inside a tablebase probe. None changes an answer.
+# WHY A DEADLINE IS THE WHOLE GATE. The defects here are all "the engine does not
+# come back": a setoption, a ucinewgame or a second go during a search with no
+# limit, an export_net under live workers, a `go movetime 0`, and a critical error
+# raised while search threads sit inside a tablebase probe. None changes an answer.
 # Each one stops there being an answer, and the only instrument that can tell
 # that from a slow search is a clock the harness holds.
 #
@@ -75,6 +75,13 @@ echo "== a command that mutates state a worker holds, sent mid-search =="
 run_case "defect 3   setoption during go infinite"  "go infinite" "setoption name Hash value 32"
 run_case "defect 3b  a numa policy, same shape"     "go infinite" "setoption name NumaPolicy value none"
 run_case "defect 4   export_net under live workers" "go infinite" "export_net /dev/null"
+
+echo
+echo "== a command that waits for a search only stop can end =="
+for search in "go infinite" "go ponder wtime 1000 btime 1000" "go"; do
+    run_case "ucinewgame during $search" "$search" "ucinewgame"
+    run_case "a second go during $search" "$search" "go depth 1"
+done
 
 echo
 echo "== a search whose own limit is the defect =="

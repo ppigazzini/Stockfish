@@ -256,7 +256,11 @@ def gen_uci(rng):
         # token, and " go" does not startswith("go") while the engine reads it
         # as one. Without the lstrip such a line gets no stop behind it, runs
         # forever, and the harness banks its own hang as an engine defect.
-        if lines[-1].lstrip().startswith("go"):
+        # A search with no limit is the exception, half of the time: the engine
+        # must end it when the next command needs it ended. One with a limit is
+        # waited for, and a generated limit can be hours away.
+        endless = lines[-1] in ("go", "go infinite", "go mate 1")
+        if lines[-1].lstrip().startswith("go") and not (endless and rng.random() < 0.5):
             lines.append("stop")
     lines.append("isready")
     return lines

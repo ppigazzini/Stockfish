@@ -773,31 +773,37 @@ fi
 
 row liveness
 if selected liveness; then
-    # Defect 3's fix, removed. UCIEngine::apply_idle stops the search before it
-    # waits for it; without the stop, the UCI reader thread waits on a search
-    # only that same thread could end, so `stop` and `quit` are never read
-    # again. The engine does not crash and returns no wrong answer -- it stops
-    # answering, which is the one failure every other gate here reads as its own
-    # timeout.
-    echo "negative-control: liveness    -- the wait that no longer stops the search"
-    mutate src/shell/uci.cpp \
-        '    engine.stop();
+    # Two waits on the UCI reader thread, each with its stop removed. The reader
+    # then waits for a search that only a `stop` could end, and it is the only
+    # thread that reads one. The engine does not crash and returns no wrong answer
+    # -- it stops answering, which every other gate here reads as its own timeout.
+    echo "negative-control: liveness    -- a wait that no longer stops the search"
+    for site in apply_idle finish_search; do
+        if [ "$site" = apply_idle ]; then
+            mutate src/shell/uci.cpp \
+                '    engine.stop();
     engine.wait_for_search_finished();
     mutate();' \
-        '    engine.wait_for_search_finished();
+                '    engine.wait_for_search_finished();
     mutate();'
-    if ( cd src && make -j"$(nproc)" build ARCH=x86-64-avx2 ) >/dev/null 2>&1; then
-        # A short deadline: the mutant wedges forever, so waiting the default 20s
-        # per case buys nothing and the row is run on every static sweep.
-        if DEADLINE=8 ./tests/liveness.sh >/dev/null 2>&1; then
-            echo "  NOT DETECTED -- a wedged engine reported as answering"; FAIL=$((FAIL+1))
         else
-            echo "  ok, red (1)"; PASS=$((PASS+1))
+            mutate src/shell/engine.cpp \
+                '    if (!searchIsBounded || threads.main_manager()->ponder)
+        stop();' ''
         fi
-    else
-        restore; die "the liveness mutant did not compile"
-    fi
-    restore
+        if ( cd src && make -j"$(nproc)" build ARCH=x86-64-avx2 ) >/dev/null 2>&1; then
+            # A short deadline: the mutant wedges forever, so waiting the default
+            # 20s per case buys nothing.
+            if DEADLINE=8 ./tests/liveness.sh >/dev/null 2>&1; then
+                echo "  NOT DETECTED -- $site wedges and reads as answering"; FAIL=$((FAIL+1))
+            else
+                echo "  ok, red (1)  $site"; PASS=$((PASS+1))
+            fi
+        else
+            restore; die "the liveness mutant did not compile"
+        fi
+        restore
+    done
     ( cd src && make -j"$(nproc)" build ARCH=x86-64-avx2 ) >/dev/null 2>&1
 fi
 
