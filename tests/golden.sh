@@ -19,7 +19,7 @@
 #   * A comparison that compared nothing must not pass. `no mismatches` is true
 #     of an empty corpus, and two blank sides compare equal.
 #
-# Exit codes:  0 match   1 mismatch or rig fault   2 skipped
+# Exit codes:  0 every case matches   1 mismatch or rig fault   2 a case did not run
 
 set -u
 set -o pipefail
@@ -167,10 +167,9 @@ PY
 # the engine. `tests/tbfetch.sh --men 4` writes it; it is 4.4 MB and the lane
 # caches it.
 #
-# A case that needs the corpus SKIPS when it is absent, and skipping is reported
-# in the summary rather than folded into the pass count. CI fetches it, so the
-# skip is for a developer who has not -- "6 of 6 match" over a corpus missing
-# the only case that loads tables is a sentence about nothing.
+# A case that needs an absent corpus SKIPS, and the run then exits 2 when the rest
+# match: "6 of 6 match" over a corpus missing the only case that loads tables is a
+# sentence about nothing.
 SYZYGY="$ROOT/tests/syzygy-34man"
 
 # `@SYZYGY5@` is the `--men 5` corpus: KNNvKP and the four stems a capture from it
@@ -252,4 +251,5 @@ else
     echo "golden: $pass of $((pass+fail)) case(s) match"
 fi
 [ "$fail" = "0" ] || exit 1
+[ "$skipped" = "0" ] || exit 2
 exit 0

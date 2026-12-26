@@ -22,7 +22,7 @@
 # The cases are the reproducers from the branch's upstream defect register, and
 # every one of them was red on the commit before its fix.
 #
-# Exit codes:  0 every case answered   1 a case hung   2 skipped
+# Exit codes:  0 every case answered   1 a case hung   2 a case did not run
 
 set -u
 set -o pipefail
@@ -95,5 +95,6 @@ run_case "defect 30  SyzygyPath set mid-search"     "go infinite" \
 echo
 echo "liveness: $PASSED answered, $SKIPPED skipped, $((FAIL ? 1 : 0)) hung"
 [ "$SKIPPED" -gt 0 ] && echo "liveness: a SKIP is not a pass -- the corpus decides those cases"
-[ "$FAIL" = 0 ] && echo "liveness: clean" || echo "liveness: FINDINGS"
-exit "$FAIL"
+[ "$FAIL" = 0 ] || { echo "liveness: FINDINGS"; exit 1; }
+[ "$SKIPPED" = 0 ] || exit 2
+echo "liveness: clean"

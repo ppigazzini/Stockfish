@@ -58,8 +58,7 @@ jobs:
       # sanitizers lane caches the same corpus.
       #
       # BEST EFFORT, unlike the 3-4-man fetch above: a mirror outage skips the one
-      # case rather than failing the lane, and the comparison step below says so in
-      # a warning, because a lane that skipped the case did not cover it.
+      # case, and the comparison step below allows that skip and warns of it.
       - name: Cache the KNNvKP corpus
         uses: actions/cache@v6.1.0
         with:
@@ -69,15 +68,17 @@ jobs:
         continue-on-error: true
         run: ./tests/tbfetch.sh --men 5
 
-      # The gate's own exit code decides the step; the output is read only for the
-      # skip, which golden.sh reports in its summary rather than as a failure.
+      # The gate's own exit code decides the step. Exit 2 is a case that did not
+      # run, and tablebase5 is the only one allowed to be it.
       - name: Compare the corpus
         run: |
           rc=0
           ./tests/golden.sh > golden.out 2>&1 || rc=$?
           cat golden.out
-          if grep -q 'SKIPPED' golden.out; then
-            echo "::warning title=golden case SKIPPED::$(grep 'SKIPPED' golden.out | head -1 | sed 's/^ *//')"
+          if [ "$rc" = 2 ] && [ "$(grep -c SKIPPED golden.out)" = 1 ] \
+             && grep -q 'SKIPPED  tablebase5 ' golden.out; then
+            echo "::warning title=golden case SKIPPED::tablebase5, whose corpus did not download"
+            rc=0
           fi
           exit "$rc"
 

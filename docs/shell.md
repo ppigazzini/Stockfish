@@ -472,7 +472,7 @@ Dispatched by `golden.yml`, ahead of the golden comparison.
 ### `tests/golden.sh`
 
 ```sh
-./tests/golden.sh            # compare every case
+./tests/golden.sh            # compare every case: 0 match, 1 mismatch, 2 one did not run
 ./tests/golden.sh search     # one case
 ./tests/golden.sh --update   # re-record
 ```
@@ -509,13 +509,13 @@ build makes the break the expected output. Update only from a tree whose signatu
 commit record, and put the diff in the commit body.
 
 Dispatched by `golden.yml`, which fetches the 3-4-man corpus first so the `tablebase` case runs
-rather than skipping, and the `--men 5` corpus for `tablebase5` -- best effort, so a mirror outage
-skips that one case and the lane prints a warning naming it.
+rather than skipping, and the `--men 5` corpus for `tablebase5` -- best effort, so the lane turns
+that one skip into a warning and fails on any other.
 
 ### `tests/liveness.sh`
 
 ```sh
-./tests/liveness.sh [<binary>]     # 0 every case answered, 1 a case hung, 2 skipped
+./tests/liveness.sh [<binary>]     # 0 every case answered, 1 a case hung, 2 one did not run
 DEADLINE=8 ./tests/liveness.sh     # the deadline is the gate; default 20s
 ```
 
