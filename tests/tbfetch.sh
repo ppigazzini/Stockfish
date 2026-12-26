@@ -70,6 +70,7 @@ mkdir -p "$DEST"
 
 fail=0
 have=0
+served=0
 STEMS="KQvK KRvK KPvK KNvK KBvK"
 if [ "$MEN" = 4 ]; then
     # Syzygy names pieces in descending value order, so KQPvK and never KPQvK.
@@ -98,6 +99,7 @@ for stem in $STEMS; do
             mv "$f.part" "$f"; have=$((have+1))
             printf "  ok       %-12s %6s bytes\n" "$stem.$ext" "$(stat -c%s "$f")"
         else
+            [ -s "$f.part" ] && served=$((served+1))
             rm -f "$f.part"
             printf "  BAD      %-12s magic=%s want=%s\n" "$stem.$ext" "${got:-none}" "$want"
             fail=$((fail+1))
@@ -106,8 +108,10 @@ for stem in $STEMS; do
 done
 
 echo
-if [ "$have" = "0" ]; then
-    echo "tbfetch: SKIPPED -- no table could be fetched or verified" >&2
+# A mirror that sends nothing leaves nothing to verify. One that sends a body which
+# is not a table has failed the verification, even when it does so for every file.
+if [ "$have" = "0" ] && [ "$served" = "0" ]; then
+    echo "tbfetch: SKIPPED -- no table could be fetched" >&2
     exit 2
 fi
 echo "tbfetch: $have file(s) verified in $DEST, $fail rejected"
