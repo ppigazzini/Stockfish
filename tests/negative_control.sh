@@ -620,9 +620,9 @@ if selected depcheck-friend; then
     # ever goes NOT DETECTED the textual check has stopped being the only thing
     # holding that boundary.
     mutate src/engine/search.h \
-        '    friend struct HeadlessRunner;' \
+        '    friend class SearchManager;' \
         '    friend class Stockfish::ThreadPool;
-    friend struct HeadlessRunner;'
+    friend class SearchManager;'
     if ./tests/depcheck.sh >/dev/null 2>&1; then
         echo "  NOT DETECTED -- depcheck passed an engine friend naming a platform type"
         FAIL=$((FAIL+1))
@@ -2281,10 +2281,10 @@ if selected fuzzsearch; then
     # a lucky one.
     echo "negative-control: fuzzsearch  -- a defect on the first search"
     mutate src/engine/search_go.cpp \
-        '        w.limits = LimitsType();' \
-        '        if (depth > 0)
-            *(volatile int*) nullptr = 0;
-        w.limits = LimitsType();'
+        '    limits.startTime = now();' \
+        '    if (depth > 0)
+        *(volatile int*) nullptr = 0;
+    limits.startTime = now();'
     if ./tests/fuzzsearch.sh --seconds 20 >/dev/null 2>&1; then
         echo "  NOT DETECTED -- the fuzzer reported clean over a null dereference"
         FAIL=$((FAIL+1))

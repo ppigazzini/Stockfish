@@ -341,7 +341,7 @@ wrong cadence is a plausible number rather than a fault.
 registered. It exists so the defaults can be **run**, not merely linked: `tests/enginelink.sh` and
 `tests/fuzzsearch.sh` are both built on it.
 
-Each call is independent. `HeadlessRunner::run` resets the manager's cross-search state per call --
+Each call is independent. `Search::go` resets the manager's cross-search state per call --
 `ThreadPool::clear`'s reset plus `start_thinking`'s two per-`go` fields -- because carrying it seeds
 the aspiration window from whatever was searched last. That is right for successive `go` commands
 on one engine and wrong for a driver that walks to an unrelated position each iteration, where it

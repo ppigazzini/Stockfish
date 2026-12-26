@@ -156,6 +156,20 @@ void ws_wait_for_search_finished(void* p) {
         parallel_for().wait_on(i);
 }
 
+u64 ws_nodes_searched(void* p) {
+    u64 sum = 0;
+    for (const auto& w : ws_ctx(p).workers)
+        sum += w->nodes_searched();
+    return sum;
+}
+
+u64 ws_tb_hits(void* p) {
+    u64 sum = 0;
+    for (const auto& w : ws_ctx(p).workers)
+        sum += w->tb_hits();
+    return sum;
+}
+
 usize ws_count(void* p) { return ws_ctx(p).workers.size(); }
 
 Search::Worker* ws_at(void* p, usize index) {
@@ -180,48 +194,15 @@ struct ScopedWorkerSet {
 
 }  // namespace
 
-// Declared a friend of Worker in search.h: setting a root position is the pool's
-// privilege, and this is the only other thing entitled to it.
-struct HeadlessRunner {
-    // Worker::nodes and Worker::tbHits are private and this struct is Worker's
-    // friend, so the two accessors that read them have to be members of it. A
-    // static member function is still a plain function pointer, which is what
-    // the seam holds.
-    static u64 nodes_searched(void* p);
-    static u64 tb_hits(void* p);
+std::optional<GoResult>
+go(const Eval::NNUE::Network& net,
+   std::string_view           fen,
+   bool                       chess960,
+   int                        depth,
+   usize                      workers,
+   Tablebases::Config         tbConfig) {
 
-    static std::optional<GoResult> run(Context&                   c,
-                                       const Eval::NNUE::Network& net,
-                                       std::string_view           fen,
-                                       bool                       chess960,
-                                       int                        depth,
-                                       usize                      workers,
-                                       Tablebases::Config         tbConfig);
-};
-
-u64 HeadlessRunner::nodes_searched(void* p) {
-    u64 sum = 0;
-    for (const auto& w : ws_ctx(p).workers)
-        sum += u64(w->nodes);
-    return sum;
-}
-
-u64 HeadlessRunner::tb_hits(void* p) {
-    u64 sum = 0;
-    for (const auto& w : ws_ctx(p).workers)
-        sum += u64(w->tbHits);
-    return sum;
-}
-
-std::optional<GoResult> HeadlessRunner::run(Context&                   ctxRef,
-                                            const Eval::NNUE::Network& net,
-                                            std::string_view           fen,
-                                            bool                       chess960,
-                                            int                        depth,
-                                            usize                      workers,
-                                            Tablebases::Config         tbConfig) {
-
-    Context* ctx = &ctxRef;
+    Context* ctx = context();
 
     // Refused before anything is built. The built-in parallel-for reports one
     // thread and runs the job inline, and an inline helper never returns: the
@@ -257,36 +238,15 @@ std::optional<GoResult> HeadlessRunner::run(Context&                   ctxRef,
     if (rootMoves.empty())
         return std::nullopt;  // mate or stalemate: nothing to search
 
-    for (const auto& held : ctx->workers)
-    {
-        Worker& w = *held;
+    // Start the clock here, as UCIEngine::parse_limits does for a hosted search. At
+    // its default of zero every elapsed time reads as the age of the machine.
+    LimitsType limits;
+    limits.startTime = now();
+    limits.depth     = depth;
 
-        w.limits = LimitsType();
-        // LimitsType's constructor assigns every member EXCEPT startTime, and
-        // the hosted path gets away with it because UCIEngine::parse_limits
-        // writes it first thing. Nothing writes it here, and
-        // TimeManagement::init reads it unconditionally -- before its own early
-        // return -- so leaving it out is an indeterminate read on the one entry
-        // point that has no shell above it.
-        w.limits.startTime = now();
-        w.limits.depth     = depth;
-        w.nodes            = 0;
-        w.tbHits           = 0;
-        w.bestMoveChanges  = 0;
-        w.nmpMinPly        = 0;
-        w.rootDepth        = 0;
-        w.rootMoves        = rootMoves;
-        w.tbConfig         = tbConfig;
-
-        // Each worker gets its OWN root, as ThreadPool::start_thinking gives it.
-        // They search the same position from separate threads, and the position
-        // carries the state history each of them writes.
-        //
-        // A copy, which is what the comment above the validation already said
-        // this was: the root validated once is installed into each worker rather
-        // than re-parsed from `fenStr` per worker.
-        w.rootPos.copy_from(*root);
-    }
+    const RootSetup setup{&limits, &rootMoves, root.get(), &tbConfig};
+    for (const auto& worker : ctx->workers)
+        worker->set_root(setup);
 
     Worker& main = *ctx->workers[0];
 
@@ -315,8 +275,8 @@ std::optional<GoResult> HeadlessRunner::run(Context&                   ctxRef,
     const WorkerSet set{ctx,
                         ws_start_searching,
                         ws_wait_for_search_finished,
-                        &HeadlessRunner::nodes_searched,
-                        &HeadlessRunner::tb_hits,
+                        ws_nodes_searched,
+                        ws_tb_hits,
                         ws_count,
                         ws_at};
 
@@ -341,20 +301,11 @@ std::optional<GoResult> HeadlessRunner::run(Context&                   ctxRef,
 
         // Read the total INSIDE the registration: outside it the seam is
         // whatever it was before, which for a headless caller reports zero.
-        nodes = workers > 1 ? nodes_searched(ctx) : u64(main.nodes);
+        nodes = workers > 1 ? ws_nodes_searched(ctx) : main.nodes_searched();
     }
 
-    return GoResult{main.rootMoves[0].pv[0], main.rootMoves[0].score, nodes};
-}
-
-std::optional<GoResult>
-go(const Eval::NNUE::Network& net,
-   std::string_view           fen,
-   bool                       chess960,
-   int                        depth,
-   usize                      workers,
-   Tablebases::Config         tbConfig) {
-    return HeadlessRunner::run(*context(), net, fen, chess960, depth, workers, tbConfig);
+    const RootMove& best = main.root_moves()[0];
+    return GoResult{best.pv[0], best.score, nodes};
 }
 
 }  // namespace Stockfish::Search

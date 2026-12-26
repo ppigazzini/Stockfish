@@ -19,7 +19,7 @@ The mechanism that replicates -- `NumaConfig`, the policy parser, the shared map
 | which bank a worker draws from | `src/engine/history.h` | `HistoryBankIndex`, `SharedHistories` |
 | how the engine reaches the workers at all | `src/engine/worker_set.h` | `WorkerSet` |
 | how the engine reaches the host's threads | `src/engine/parallel.h` | `ParallelFor` |
-| a multi-worker search with no pool | `src/engine/search_go.cpp` | `Search::HeadlessRunner::run` |
+| a multi-worker search with no pool | `src/engine/search_go.cpp` | `Search::go` |
 | which thread's move is played | `src/engine/search.cpp` | `Search::best_worker` |
 
 ## Lazy SMP

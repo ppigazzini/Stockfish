@@ -442,6 +442,9 @@ class Worker {
     u64 nodes_searched() const { return u64(nodes); }
     u64 tb_hits() const { return u64(tbHits); }
 
+    // The headless entry reads its result here once the search is over.
+    const RootMoves& root_moves() const { return rootMoves; }
+
     // Only the main thread has a real one; the assert is the contract and
     // NDEBUG deletes it, which is B13.4's subject rather than this commit's.
     SearchManager* main_manager() const {
@@ -553,11 +556,7 @@ class Worker {
     Eval::NNUE::AccumulatorStack  accumulatorStack;
     Eval::NNUE::AccumulatorCaches refreshTable;
 
-    // The engine's own headless entry (search_go.cpp) builds a root position
-    // field by field rather than copying one, so it keeps the access the pool
-    // gave up. It is an ENGINE type; the rule the gate enforces is that no
-    // `friend` in engine/ may name a type outside this zone.
-    friend struct HeadlessRunner;
+    // No `friend` in engine/ may name a type outside this zone.
     friend class SearchManager;
 };
 

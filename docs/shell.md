@@ -54,12 +54,12 @@ output through the `OutputSink` seam instead.
 
 ## The composition root
 
-`engine.cpp` is also where the engine's seams are filled. The engine declares each hook, this
-file fills it, and `host.cpp` takes **one const snapshot** of the three a search reads: output,
-workers and tablebases. The snapshot is the thing that travels: `SharedState` carries it as a `const Host&` and each `Worker` unpacks it
-at construction. Nothing else in the shell writes a seam; the one other writer in `src/` is
-`HeadlessRunner::run` (`src/engine/search_go.cpp`), which registers its own worker set for the
-length of a multi-worker headless search and takes its own snapshot after it.
+`engine.cpp` is also where the engine's seams are filled. The engine declares each hook, this file
+fills it, and `host.cpp` takes **one const snapshot** of the three a search reads: output, workers
+and tablebases. The snapshot is the thing that travels: `SharedState` carries it as a `const Host&`
+and each `Worker` unpacks it at construction. Nothing else in the shell writes a seam; the one other
+writer in `src/` is `Search::go` (`src/engine/search_go.cpp`), which registers its own worker set
+for the length of a multi-worker headless search and takes its own snapshot after it.
 
 **The shell takes the snapshot once, in `resize_threads`, and that is its only site.** It sits
 after the `set_parallel_for` and `set_worker_set` calls and before `threads.set` builds the Workers,
