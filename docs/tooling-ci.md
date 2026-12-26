@@ -35,9 +35,9 @@ subject it holds.
 | "it still answers mid-search" | `tests/liveness.sh` | the move, the score, the node count. It is blind to everything a hang is not | [shell.md](shell.md) |
 | "the unhosted search runs on the same parameters" | `tests/optiondefaults.sh` | an option the engine has no field for | [shell.md](shell.md) |
 | "the call graph is unchanged" | `tests/fingerprint.sh` | a callee inlined INTO its caller; and any code the workload never reaches | [performance.md](performance.md) |
-| "no host dependency leaked into `engine/`" | `tests/depcheck.sh`, then `tests/linkcheck.sh`, then `tests/enginelink.sh` | each is blind where the next sees: includes miss a template edge, symbols miss an inline header body, the link misses what nothing calls | [architecture.md](architecture.md) |
-| "every source is built" | `tests/buildcoverage.sh` | a header no unit includes; whether the object reaches the binary at a given `ARCH` | [architecture.md](architecture.md) |
-| "the include set is minimal" | `tests/iwyu.sh` | a use behind another host's `#ifdef`; and in shim mode, any absolute verdict | [architecture.md](architecture.md) |
+| "no host dependency leaked into `engine/`" | `tests/depcheck.sh`, then `tests/linkcheck.sh`, then `tests/enginelink.sh` | each is blind where the next sees: includes miss a template edge, symbols miss an inline header body, the link misses what nothing calls | [boundary-gates.md](boundary-gates.md) |
+| "every source is built" | `tests/buildcoverage.sh` | a header no unit includes; whether the object reaches the binary at a given `ARCH` | [boundary-gates.md](boundary-gates.md) |
+| "the include set is minimal" | `tests/iwyu.sh` | a use behind another host's `#ifdef`; and in shim mode, any absolute verdict | [boundary-gates.md](boundary-gates.md) |
 | "a known-bad table still stops the engine" | `tests/malformed.sh` | a field nobody has broken yet | [tablebases.md](tablebases.md) |
 | "a won tablebase line is printed whole" | `tests/tbpv.py` | anything but the one seeded sequence over the one corpus | [tablebases.md](tablebases.md) |
 | "nothing NEW breaks it, at the stdin surface" | `tests/fuzz.py` | a correctly-read corrupt table; and the run's own budget bounds the claim | this page |

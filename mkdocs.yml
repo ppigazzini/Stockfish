@@ -55,7 +55,9 @@ nav:
       - Idiomatic C++: idiomatic-cpp.md
       - Type design: type-design.md
       - Performance: performance.md
-  - Tooling and CI: tooling-ci.md
+  - Tooling and CI:
+      - Gates and CI: tooling-ci.md
+      - Boundary gates: boundary-gates.md
   - Reference:
       - References: references.md
       - Technical writing: writing.md
@@ -129,6 +131,7 @@ plugins:
           - performance.md: "the seven axes, what each proves and what it cannot see; `fingerprint.sh`"
         Tooling and CI:
           - tooling-ci.md: "`tests/`, `scripts/`, `.github/workflows/`"
+          - boundary-gates.md: "`depcheck.sh`, `buildcoverage.sh`, `linkcheck.sh`, `enginelink.sh`, `iwyu.sh`: what holds the zone boundary and the include graph"
         Reference:
           - references.md: "external links: chess programming, C++17, Make, architecture, LTO, gates and CI"
           - writing.md: "technical writing: pages, code comments, commit messages; the site they are published as"

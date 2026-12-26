@@ -244,5 +244,5 @@ see.
 | `tests/textequal.sh` | a spelling change emitted the same instructions, which is the only proof of pure code motion that has no noise floor | [performance.md](performance.md) |
 | `tests/perfbudget.sh` | a spelling that claims to cost nothing retires no more instructions | [performance.md](performance.md) |
 | `tests/perfcounters.sh` | a spelling whose claim is locality or instruction-cache pressure, which the instruction axis reports with the wrong sign | [performance.md](performance.md) |
-| `tests/iwyu.sh` | a header moved or split still carries the includes its own uses need, at every tier | [architecture.md](architecture.md) |
+| `tests/iwyu.sh` | a header moved or split still carries the includes its own uses need, at every tier | [boundary-gates.md](boundary-gates.md) |
 | `tests/negative_control.sh` | a type introduced so that a wrong spelling stops compiling actually refuses it | [tooling-ci.md](tooling-ci.md) |

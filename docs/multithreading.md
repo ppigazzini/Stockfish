@@ -295,7 +295,7 @@ is live and while contention is getting worse. These are the ones that do not.
 | gate | what it proves here | owned by |
 |---|---|---|
 | `tests/npsthreads.sh` | the two revisions scale the same across thread counts -- the only axis that measures contention on the shared last level, the transposition table and the counters | [performance.md](performance.md) |
-| `tests/enginelink.sh` | a search asked for two workers actually dispatches two, and the host's worker set is restored afterwards; the only place the concurrent search runs under a sanitizer with no host pool | [architecture.md](architecture.md) |
+| `tests/enginelink.sh` | a search asked for two workers actually dispatches two, and the host's worker set is restored afterwards; the only place the concurrent search runs under a sanitizer with no host pool | [boundary-gates.md](boundary-gates.md) |
 | `tests/instrumented.py` | the shipped engine under ThreadSanitizer, with the pool the host owns | [shell.md](shell.md) |
 
 A change to anything more than one thread reads or writes needs the sanitizer lanes as well as
