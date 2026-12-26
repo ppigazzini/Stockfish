@@ -833,6 +833,8 @@ class LazyNumaReplicated: public NumaReplicatedBase {
     void ensure_present(NumaIndex idx) const {
         assert(idx < instances.size());
 
+        // Read outside the lock, so one thread must fill every replica before another
+        // reads any. ThreadPool::ensure_network_replicated() does, before a search.
         if (instances[idx] != nullptr)
             return;
 
