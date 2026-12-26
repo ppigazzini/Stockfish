@@ -1057,7 +1057,7 @@ top:
 #endif
     {
         cur = endBadCaptures = moves;
-        endCur = endCaptures = gen_and_score<CAPTURES, FillSliderCache>();
+        endCur = gen_and_score<CAPTURES, FillSliderCache>();
 
         sort_all(cur, endCur);
         ++stage;
@@ -1068,7 +1068,7 @@ top:
     case PROBCUT_INIT :
     case QCAPTURE_INIT : {
         cur = endBadCaptures = moves;
-        endCur = endCaptures = gen_and_score<CAPTURES, NoSliderCache>();
+        endCur = gen_and_score<CAPTURES, NoSliderCache>();
 
         sort_all(cur, endCur);
         ++stage;
@@ -1080,7 +1080,7 @@ top:
         if (Move move = select([&]() {
                 if (pos.see_ge(*cur, -cur->value / 18))
                     return true;
-                std::swap(*endBadCaptures++, *cur);
+                *endBadCaptures++ = *cur;
                 return false;
             }))
             return move;
@@ -1095,6 +1095,7 @@ top:
             // above: CAPTURE_INIT always runs before QUIET_INIT in one picker,
             // and the position a do_move/undo_move pair leaves behind is the
             // one the capture list saw.
+            badQuiets = cur;
             endCur = endGenerated = gen_and_score<QUIETS, UseSliderCache>();
 
             sort_quiets(cur, endCur, -quietSortScale * depth);
@@ -1168,6 +1169,9 @@ good_quiet:
                     if (*cur != ttMove)
                         return *cur++;
                 }
+
+                // Every quiet behind this point is a bad one, and none before it
+                badQuiets = cur;
             }
             else if (select([&]() { return cur->value > goodQuietThreshold; }))
                 return *(cur - 1);
@@ -1194,7 +1198,7 @@ bad_capture:
         // the pointers unset.
         if (!skipQuiets)
         {
-            cur    = endCaptures;
+            cur    = badQuiets;
             endCur = endGenerated;
         }
 
