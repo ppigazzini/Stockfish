@@ -65,6 +65,7 @@ where it is described.
 | `engine/searchoptions.h` | the option snapshot a worker is built from | [07](shell.md) |
 | `engine/history.h` | the history tables and their update rule | [02](engine-search.md) |
 | `engine/tt.h/.cpp` | the transposition table | [02](engine-search.md) |
+| `engine/tune.h` | the `TUNE` macros. The options they create are registered in `shell/tune_options.cpp` | [07](shell.md) |
 | `engine/timeman.h/.cpp` | the time budget | [02](engine-search.md) |
 | `engine/search_limits.h` | `LimitsType`: what one `go` asks for. Below `search.h` and `timeman.cpp`, which both read it | [02](engine-search.md) |
 | `engine/evaluate.h/.cpp` | the evaluation entry point and its trace | [03](engine-eval.md) |
@@ -82,7 +83,7 @@ where it is described.
 | `platform/misc.h/.cpp` | what only the shell asks for: the version strings, the logger, `CommandLine`, the utf-8 path conversions, the console | here |
 | `shell/main.cpp`, `shell/uci.h/.cpp`, `shell/ucioption.h/.cpp`, `shell/engine.h/.cpp` | the UCI transport, the option table, the session | [07](shell.md) |
 | `shell/notation.h/.cpp` | text to move: `to_move`, `StartFEN`. Below the session and the UCI loop, so a program can hold an `Engine` without the loop | [07](shell.md) |
-| `shell/benchmark.h/.cpp`, `shell/perft.h`, `shell/tune.h/.cpp` | bench positions, perft, SPSA tuning | [07](shell.md) |
+| `shell/benchmark.h/.cpp`, `shell/perft.h`, `shell/tune_options.cpp` | bench positions, perft, the UCI options a tuning run adds | [07](shell.md) |
 | `shell/console.h/.cpp` | `sync_cout`, `sync_endl` and the `dbg_*` counters -- the shell's own terminal | [07](shell.md) |
 | `universal/` | per-ISA entry points for the runtime-dispatch binary | [06](platform.md) |
 
@@ -227,7 +228,7 @@ row -- `grep -nE '^check_(rule|edges) ' tests/depcheck.sh` is the list:
 
 | edge | baseline | holds |
 |---|---|---|
-| engine -> shell | `tests/depcheck.baseline` | one entry, `types.h -> tune.h`, deliberate rather than debt |
+| engine -> shell | `tests/depcheck.baseline` | empty |
 | engine -> platform | `tests/depcheck-platform.baseline` | empty |
 | platform -> shell | `tests/depcheck-platform-shell.baseline` | empty |
 | a cycle inside a zone | `tests/depcheck-cycles.baseline` | the edges of each cycle the tree still has, with what it would take to cut them |
@@ -677,17 +678,13 @@ One baseline per edge -- `tests/depcheck.baseline`, `tests/depcheck-platform.bas
 the reason each is there. All three **expire in both directions**: an edge missing from its
 baseline fails as new, and an entry that no longer happens fails as stale. A baseline that only
 grows is not a debt register, it is a permanent excuse, and the second direction is what keeps
-it from becoming one. Two of the three ship empty and are meant to stay that way:
+it from becoming one. All three ship empty and are meant to stay that way, which is also what lets
+`engine/` compile from a copy that holds nothing but itself and `incbin/`:
 
 ```sh
 grep -cvE '^[[:space:]]*(#|$)' tests/depcheck.baseline \
     tests/depcheck-platform.baseline tests/depcheck-platform-shell.baseline
 ```
-
-One entry is not debt. `types.h -> tune.h` is deliberate -- the include sits after `types.h`'s
-own `#endif` so the SPSA macros reach anywhere `types.h` does, and removing it would make every
-future tuning run add an include first. It is baselined with that reason rather than exempted,
-so it stays visible.
 
 **Inside the zones it refuses a new cycle.** Two components that include each other cannot be
 tested, or read, one below the other. A component is a `.h` with its `.cpp`, because that is where

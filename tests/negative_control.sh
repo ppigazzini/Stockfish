@@ -1183,13 +1183,10 @@ if selected depcheck-stale; then
     # register and becomes a permanent excuse, so an entry describing an edge
     # that no longer happens has to fail too.
     echo "negative-control: depcheck    -- a baseline entry that no longer happens"
-    # Anchor on the newline-prefixed data line: the same text also appears in the
-    # file's header prose, and mutate() refuses an anchor it finds twice.
+    # The baseline is empty, so the planted entry is its first.
     mutate tests/depcheck.baseline \
-        '
-types.h -> tune.h' \
-        '
-types.h -> tune.h
+        '`<file> -> <header>`, one per line.' \
+        '`<file> -> <header>`, one per line.
 movegen.cpp -> uci.h'
     if ./tests/depcheck.sh >/dev/null 2>&1; then
         echo "  NOT DETECTED -- a stale baseline entry passed"; FAIL=$((FAIL+1))

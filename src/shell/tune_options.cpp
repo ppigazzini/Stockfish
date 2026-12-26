@@ -16,7 +16,7 @@
   along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include "tune.h"
+#include "../engine/tune.h"
 
 #include <algorithm>
 #include <iostream>

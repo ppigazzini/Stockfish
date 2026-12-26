@@ -90,10 +90,9 @@ margins, a move count, a history magnitude and a reduction denominator -- six di
 codomains -- so a type carrying depth through arithmetic would need six output types, which
 is the same as needing none.
 
-`types.h` ends with `#include "../shell/tune.h"` placed **after** its own `#endif`, deliberately
+`types.h` ends with `#include "tune.h"` placed **after** its own `#endif`, deliberately
 outside the include guard, so the tuning macros are visible anywhere `types.h` reaches. That is
-how a developer drops a `TUNE(...)` line beside a constant without adding an include. It is also
-the one engine-to-shell include in the tree, and the sole entry in `tests/depcheck.baseline`.
+how a developer drops a `TUNE(...)` line beside a constant without adding an include.
 
 ## `bitboard.h` -- square sets
 

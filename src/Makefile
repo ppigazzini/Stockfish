@@ -79,7 +79,7 @@ PGOBENCH = $(RUN_PREFIX) ./$(EXE) bench
 ### Source and object files
 SRCS = platform/text.cpp engine/arena.cpp engine/clock.cpp engine/fatal.cpp engine/host.cpp engine/output_sink.cpp engine/parallel.cpp engine/worker_set.cpp engine/tb_source.cpp engine/attacks.cpp shell/benchmark.cpp shell/console.cpp shell/notation.cpp engine/bitboard.cpp engine/evaluate.cpp shell/main.cpp \
 	platform/misc.cpp engine/movegen.cpp engine/movepick.cpp engine/position.cpp \
-	engine/search.cpp platform/thread.cpp platform/numa.cpp engine/timeman.cpp engine/tt.cpp shell/uci.cpp shell/ucioption.cpp shell/tune.cpp platform/syzygy/tbprobe.cpp \
+	engine/search.cpp platform/thread.cpp platform/numa.cpp engine/timeman.cpp engine/tt.cpp shell/uci.cpp shell/ucioption.cpp shell/tune_options.cpp platform/syzygy/tbprobe.cpp \
 	engine/nnue/nnue_accumulator.cpp engine/nnue/nnue_misc.cpp engine/nnue/network.cpp \
 	engine/nnue/features/k32h3.cpp engine/nnue/features/full_threats.cpp engine/nnue/features/pp_3wide.cpp \
 	shell/engine.cpp engine/score.cpp platform/memory.cpp
@@ -111,7 +111,7 @@ HEADERS = platform/text.h engine/arena.h engine/clock.h engine/search_go.h engin
 		engine/nnue/layers/clipped_relu.h engine/nnue/layers/sqr_clipped_relu.h engine/nnue/nnue_accumulator.h \
 		engine/nnue/nnue_architecture.h engine/nnue/nnue_common.h engine/nnue/nnue_feature_transformer.h engine/nnue/simd.h \
 		engine/nnue/nnz_helper.h engine/position.h engine/search.h engine/search_limits.h platform/syzygy/tbprobe.h platform/thread.h platform/thread_native.h engine/timeman.h \
-		engine/tt.h shell/tune.h engine/types.h shell/uci.h shell/ucioption.h shell/perft.h engine/nnue/network.h shell/engine.h engine/score.h engine/searchoptions.h engine/hashing.h platform/numa.h platform/numa_shared.h platform/memory.h platform/shm.h platform/shm_unix.h \
+		engine/tt.h engine/tune.h engine/types.h shell/uci.h shell/ucioption.h shell/perft.h engine/nnue/network.h shell/engine.h engine/score.h engine/searchoptions.h engine/hashing.h platform/numa.h platform/numa_shared.h platform/memory.h platform/shm.h platform/shm_unix.h \
 		engine/basetypes.h engine/compiler.h engine/fatal.h engine/host.h engine/prng.h engine/zobrist.h
 
 OBJS = $(notdir $(SRCS:.cpp=.o))

@@ -25,7 +25,7 @@
 #include <utility>
 #include <vector>
 
-#include "../engine/basetypes.h"
+#include "basetypes.h"
 
 namespace Stockfish {
 

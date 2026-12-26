@@ -4,7 +4,7 @@
 `src/shell/ucioption.cpp`, `src/shell/engine.h`, `src/shell/engine.cpp`, `src/shell/benchmark.h`,
 `src/shell/benchmark.cpp`, `src/shell/perft.h`, `src/shell/console.h`, `src/shell/console.cpp`,
 `src/shell/notation.h`, `src/shell/notation.cpp`,
-`src/shell/tune.h`, `src/shell/tune.cpp`.
+`src/engine/tune.h`, `src/shell/tune_options.cpp`.
 
 The process around the engine: the UCI transport, the option table, the session that holds
 the position and the network, and the bench.
@@ -27,7 +27,7 @@ Audience: the UCI surface and options.
 | the bench command list | `shell/benchmark.cpp` | `Benchmark::setup_bench` |
 | `speedtest`'s clamps | `shell/benchmark.cpp` | `Benchmark::setup_benchmark` |
 | `sync_cout` and the `dbg_*` counters | `shell/console.cpp` | `operator<<(ostream&, SyncCout)`, `dbg_print` |
-| turning a constant into an option | `shell/tune.cpp` | `Tune::make_option` |
+| turning a constant into an option | `shell/tune_options.cpp` | `Tune::make_option` |
 
 `main` does four things in order: print `engine_info()`, construct a `UCIEngine` (which
 constructs the `Engine`, which registers the seams and builds the pool),
@@ -388,11 +388,15 @@ engine file from reaching into this zone for it.
 `TB_CP = 20000`. A tablebase score is deliberately rendered as a large centipawn value rather than
 as a mate, because it is proven and is not a mate.
 
-## `tune.cpp` -- SPSA tuning
+## `tune.h` and `tune_options.cpp` -- SPSA tuning
 
 The tuning machinery turns a named constant into a UCI spin option so an external tuner can
 drive it. A developer removes `const`, adds a `TUNE(...)` line, and the parameter appears in
 the option list.
+
+The macros are in `engine/`, beside the constants they flag, and the code that registers UCI options
+is in `shell/`. So a file with a `TUNE` line needs symbols that only the shell defines, `Tune::next`
+among them: a tuning build is the one build where the engine does not link alone.
 
 The mechanics: `TUNE(...)` expands to a file-scope `int` initialised by a lambda, so
 `Tune::add` runs during static initialisation and records the variable's address and name.

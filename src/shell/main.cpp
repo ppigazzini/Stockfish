@@ -21,7 +21,7 @@
 #include <utility>
 
 #include "../platform/misc.h"
-#include "tune.h"
+#include "../engine/tune.h"
 #include "uci.h"
 
 using namespace Stockfish;
