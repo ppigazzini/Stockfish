@@ -334,25 +334,15 @@ comm -13 <(cut -f1 "$WORK/base.txt" | uniq) <(cut -f1 "$WORK/head.txt" | uniq) \
     | awk 'NR <= 20; END { if (NR > 20) print "  ... and " NR - 20 " more" }'
 echo
 echo "symbols whose body changed (first 20):"
-# The common set goes to a file rather than down a pipe for two reasons: a
-# `| head -20` here made the loop keep diffing and keep failing to echo for
-# every remaining symbol, which is where the bulk of the broken-pipe output came
-# from, and reading a file keeps the counter out of a subshell so the loop can
-# stop itself after the limit instead of being killed at it.
-comm -12 <(cut -f1 "$WORK/base.txt" | uniq) <(cut -f1 "$WORK/head.txt" | uniq) > "$WORK/common.txt"
-changed=0
-while read -r s; do
-    if ! diff -q <(awk -F'\t' -v s="$s" '$1==s' "$WORK/base.txt") \
-                 <(awk -F'\t' -v s="$s" '$1==s' "$WORK/head.txt") > /dev/null; then
-        changed=$((changed + 1))
-        if [ "$changed" -le 20 ]; then
-            echo "  $s"
-        else
-            echo "  ... and more; re-run with --keep and diff the kept listings"
-            break
-        fi
-    fi
-done < "$WORK/common.txt"
+# One pass over each listing. Asking for one symbol at a time reads both files again
+# for every symbol, which is minutes on this binary.
+awk -F'\t' 'NR == FNR { base[$1] = base[$1] "\n" $0; next }
+            { head[$1] = head[$1] "\n" $0 }
+            END { for (s in base) if (s in head && base[s] != head[s]) print s }' \
+    "$WORK/base.txt" "$WORK/head.txt" | sort > "$WORK/changed.txt"
+sed -n '1,20s/^/  /p' "$WORK/changed.txt"
+[ "$(wc -l < "$WORK/changed.txt")" -le 20 ] \
+    || echo "  ... and more; re-run with --keep and diff the kept listings"
 echo
 echo "  A difference is not automatically a defect -- it means this change is not"
 echo "  pure code motion, so it needs tests/perfbudget.sh rather than this gate."
