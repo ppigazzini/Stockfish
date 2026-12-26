@@ -572,7 +572,7 @@ void Search::Worker::start_searching() {
         return;
     }
 
-    // Main thread starts non-main threads, and begins own search.
+    // Main thread starts non-main threads, and begins own search
     host.workers.start_searching(host.workers.ctx);
     bool uciPvSent = iterative_deepening();
 
@@ -1879,9 +1879,9 @@ moves_loop:  // When in check, search starts here
         assert(value > -VALUE_INFINITE && value < VALUE_INFINITE);
 
         // Step 22. Check for a new best move
-        // If a stop occurred, the value of the search cannot be trusted, and we
-        // return immediately without updating the best move, principal variation
-        // or transposition table.
+        // If a stop occurred, the value of the search cannot be trusted,
+        // and we return immediately without updating the best move,
+        // principal variation or transposition table.
         if (stopFlag.load(std::memory_order_relaxed))
             return VALUE_ZERO;
 
