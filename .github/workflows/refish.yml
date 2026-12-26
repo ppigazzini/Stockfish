@@ -134,9 +134,8 @@ jobs:
   # The gate that decides whether the others can still fail, and the only one
   # here that is not also in stockfish.yml.
   #
-  # THE STATIC GROUP ONLY. The full set builds the engine once per row across 37
-  # rows and is hours; the static rows read the tree and finish in about a minute
-  # and a half, which is what makes them affordable on every push. The group is
+  # THE STATIC GROUP ONLY: those rows read the tree and build nothing. controls.yml
+  # runs the ones that build the engine, weekly. The group is
   # derived from tags on the row declarations rather than from a list kept here,
   # so a row cannot quietly leave it while this lane keeps reporting a pass.
   #

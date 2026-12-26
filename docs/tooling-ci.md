@@ -168,20 +168,19 @@ Breaks the engine on purpose and requires each gate to notice.
 ./tests/negative_control.sh            # every row
 ./tests/negative_control.sh docslint   # one row
 ./tests/negative_control.sh static     # the rows that need no build
+./tests/negative_control.sh built 2/8  # the second of eight shares of the rows that do
 ```
 
-**The `static` group is what a per-push lane can afford**, and it is the only group any
-workflow runs -- `refish.yml`'s `NegativeControl` job. The full set builds the engine once per
-row and is hours; a static row reads the tree or compiles a syntax-only probe, and the group
-finishes in minutes. Membership is a tag on the row's own declaration -- `row docslint static`
--- rather than a list kept elsewhere, because a list kept elsewhere goes stale the first time a
-row is added, and a row that quietly leaves the group is a row the lane stops running while
-still reporting a pass. A `static` selector that names no row refuses, the same as a rotted
-anchor.
+**The `static` group is what a per-push lane can afford**, and `refish.yml`'s `NegativeControl`
+job runs it. A static row reads the tree or compiles a syntax-only probe. The rows that build the
+engine rebuild it once or twice each, so `controls.yml` runs them weekly, a share to a runner.
+Membership is a tag on the row's own declaration -- `row docslint static` -- and a row without the
+tag is in the built group, so a new row is in one lane or the other and no list has to be kept. A
+selector or a share that names no row refuses, the same as a rotted anchor.
 
 ```sh
 grep -c '^row ' tests/negative_control.sh          # every row
-grep -c '^row .* static' tests/negative_control.sh # the group the lane runs
+grep -c '^row .* static' tests/negative_control.sh # the group each push runs
 ```
 
 A gate's power to detect a defect is an assumption until something breaks the code and the
@@ -510,6 +509,7 @@ the honest entry for every one that builds, publishes or re-runs rather than che
 | `official_release.yml` | the tagged release, on a manual dispatch only; it builds through the same reusable lanes and runs no gate of its own |
 | `perfbudget.yml` | `perfbudget.sh` at two tiers, base against head, then `textequal.sh` as `continue-on-error` -- the codegen comparison informs, it does not block |
 | `golden.yml` | `optiondefaults.sh`, then `golden.sh` against the corpora `tbfetch.sh --men 4` and `--men 5` fetch, the second best effort, then `liveness.sh` |
+| `controls.yml` | weekly: the rows of `negative_control.sh` that build the engine, over the corpora `tbfetch.sh` writes; the `iwyu` row is the one it lets skip |
 | `docs.yml` | `docslint.sh`, `lanecheck.sh`, `shellcheck.sh`, `buildcoverage.sh`, `depcheck.sh`, `actionpins.sh` and `gh actions-lock --verify`, `anchor.sh`, `syncstatus.sh`, then `linkcheck.sh` and `enginelink.sh` |
 | `fuzz.yml` | nightly: all four `fuzz.py` harnesses -- `uci`, `tb`, `net`, `shm` -- one job each, then `fuzzsearch.sh`, over the corpus `tbfetch.sh` writes |
 | `platformbattery.yml` | the functional battery on Linux arm64 and Windows arm64: `signature.sh` and `uci_driver.py` on both, `instrumented.py` and `malformed.sh` on Linux only, over the corpus `tbfetch.sh` writes |
@@ -604,12 +604,11 @@ construction, so a second host's numbers would not pool with the first's.
 
 A gate runs only if something can start the workflow that names it. **Two** entry points fan
 out: `stockfish.yml` for the branches upstream builds and `refish.yml` for this one.
-`site.yml` triggers itself, `fuzz.yml` hangs off a cron, `rerun.yml` off a
-finished Refish run, and `official_release.yml` off a manual dispatch alone. Every other
-workflow declares `workflow_call`, so it runs when an umbrella calls it and never otherwise --
-`docs.yml`, `golden.yml`, `perfbudget.yml` and `platformbattery.yml` add a `workflow_dispatch`
-on top, which `lanecheck.sh` deliberately does not count, because a lane only a human can click
-gates no change.
+`site.yml` triggers itself, `fuzz.yml` and `controls.yml` hang off a cron, `rerun.yml` off a
+finished Refish run, and `official_release.yml` off a manual dispatch alone. Every other workflow
+declares `workflow_call`, so it runs when an umbrella calls it and never otherwise -- `docs.yml`,
+`golden.yml`, `perfbudget.yml` and `platformbattery.yml` add a `workflow_dispatch` on top, which
+`lanecheck.sh` deliberately does not count, because a lane only a human can click gates no change.
 
 The two umbrellas call the same reusable lanes but one: `refish.yml` adds `platformbattery.yml`
 and the static half of `negative_control.sh`, and omits `msvc.yml`, `package_apk.yml` and the release
@@ -646,13 +645,15 @@ flowchart LR
     SITE --> G9["site.py"]
     PBAT --> G8["signature.sh<br/>uci_driver.py perft<br/>uci_driver.py repro<br/>instrumented.py<br/>malformed.sh (Linux only)"]
     N(["nightly cron"]) --> FZ["fuzz.yml"]
+    WK(["weekly cron"]) --> CT["controls.yml"]
+    CT --> G10["negative_control.sh<br/>(the rows that build)"]
     T --> G1["signature.sh<br/>perft.sh<br/>reprosearch.sh"]
     D --> G5["docslint.sh<br/>lanecheck.sh<br/>shellcheck.sh<br/>buildcoverage.sh<br/>depcheck.sh<br/>actionpins.sh<br/>anchor.sh<br/>syncstatus.sh<br/>linkcheck.sh<br/>enginelink.sh"]
     GO --> G6["optiondefaults.sh<br/>golden.sh<br/>liveness.sh"]
     FZ --> G7["fuzz.py (uci, tb, net, shm)<br/>fuzzsearch.sh"]
     SAN --> G3["instrumented.py<br/>malformed.sh<br/>tbpv.py"]
     PB --> G4["perfbudget.sh<br/>textequal.sh"]
-    L(["no trigger -- by hand only"]) --> G2["negative_control.sh<br/>(the rows that build)<br/>fingerprint.sh<br/>npsab.sh<br/>npsthreads.sh<br/>ltcab.sh<br/>match.sh<br/>perfcounters.sh<br/>perfdecomp.sh<br/>devcite.sh"]
+    L(["no trigger -- by hand only"]) --> G2["fingerprint.sh<br/>npsab.sh<br/>npsthreads.sh<br/>ltcab.sh<br/>match.sh<br/>perfcounters.sh<br/>perfdecomp.sh<br/>devcite.sh"]
     style G2 stroke-dasharray: 5 5
     style L stroke-dasharray: 5 5
 ```
@@ -677,12 +678,11 @@ a hosted runner has two shared vCPUs, so a scaling curve taken there describes t
 untracked working area, so a clone gives it an empty corpus and it would pass by having nothing
 to read -- the worst of the six, because that one looks green.
 
-`fingerprint.sh` and `perfdecomp.sh` are callgrind and deterministic, so their excuse is cost
-rather than capability, and the rows of `negative_control.sh` that build the engine are the
-same. **Say which of the two it is when reading that list**, because "cannot run here" and
-"nobody wired it" look identical in a directory listing.
+`fingerprint.sh` and `perfdecomp.sh` are callgrind and deterministic, so their excuse is cost rather
+than capability. **Say which of the two it is when reading that list**, because "cannot run here"
+and "nobody wired it" look identical in a directory listing.
 
-`fuzz.yml` hangs off the cron rather than the umbrella because it is not a merge gate. A
+`fuzz.yml` and `controls.yml` hang off a cron rather than the umbrella because neither is a merge gate. A
 workflow with only a `workflow_call` trigger and no caller is in the same position -- it cannot
 start, so nothing it names is in a lane, which is what `lanecheck` checks before it looks at any
 script.

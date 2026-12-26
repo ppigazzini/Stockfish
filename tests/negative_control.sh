@@ -41,6 +41,10 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT" || exit 2
 
 SELECT=${1:-all}
+# `built 2/8` is the second of eight shares of the rows that build the engine.
+SHARE=${2:-1/1}
+[[ $SHARE =~ ^[1-9][0-9]*/[1-9][0-9]*$ ]] && [ "${SHARE%/*}" -le "${SHARE#*/}" ] \
+    || { echo "negative-control: a share is K/N with K no larger than N, not '$SHARE'" >&2; exit 1; }
 BACKUP=$(mktemp -d)
 MUTATED=()
 
@@ -120,15 +124,19 @@ in_src() { ( cd src && "$@" ); }
 PASS=0; FAIL=0; SKIP=0
 KNOWN=""
 STATIC=""
+BUILT=0
+MINE=""
 
-# `all`, one row by name, or `static` -- the rows that need no build. The static
-# group runs in about a minute and a half, which is what makes it affordable on
-# every push while the full set, which builds the engine once per row, is not.
+# `all`, one row by name, `static` -- the rows that need no build -- or `built`, the
+# rest. The static group is affordable on every push; the built one is not.
 selected() {
     [ "$SELECT" = all ] && return 0
     [ "$SELECT" = "$1" ] && return 0
     if [ "$SELECT" = static ]; then
         case " $STATIC " in *" $1 "*) return 0 ;; esac
+    fi
+    if [ "$SELECT" = built ]; then
+        case " $MINE " in *" $1 "*) return 0 ;; esac
     fi
     return 1
 }
@@ -140,7 +148,12 @@ selected() {
 # stops running while still reporting a pass.
 row() {
     KNOWN="$KNOWN $1"
-    [ "${2:-}" = static ] && STATIC="$STATIC $1"
+    if [ "${2:-}" = static ]; then
+        STATIC="$STATIC $1"
+        return 0
+    fi
+    [ $((BUILT % ${SHARE#*/})) = $((${SHARE%/*} - 1)) ] && MINE="$MINE $1"
+    BUILT=$((BUILT + 1))
     return 0
 }
 
@@ -2400,6 +2413,8 @@ if [ "$SELECT" = static ]; then
     # third way this rig can be wrong about itself. Refuse rather than report a
     # verdict, the same as a rotted anchor or a selector naming no row.
     [ -n "$STATIC" ] || die "the static group is empty; tag rows with 'row <name> static'"
+elif [ "$SELECT" = built ]; then
+    [ -n "$MINE" ] || die "share $SHARE holds no row; there are $BUILT that build"
 elif [ "$SELECT" != "all" ]; then
     case " $KNOWN " in
         *" $SELECT "*) : ;;

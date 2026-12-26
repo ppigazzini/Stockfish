@@ -1,0 +1,56 @@
+name: Negative control
+# The rows of negative_control.sh that build the engine. refish.yml runs the others on
+# every push; these rebuild it once or twice each, so they run weekly.
+on:
+  schedule:
+    - cron: '41 4 * * 6'
+  workflow_dispatch:
+
+# Least privilege at the workflow level so a job added later inherits it.
+# A job needing more declares it and that grant wins.
+permissions:
+  contents: read
+
+jobs:
+  Built:
+    name: Built rows ${{ matrix.share }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        share: [1/8, 2/8, 3/8, 4/8, 5/8, 6/8, 7/8, 8/8]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Install what the gates run
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang expect valgrind
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          version: "0.13.9"
+          python-version: "3.12"
+          enable-cache: false
+      # A mirror outage reaches only the rows that read the corpus: they skip, and
+      # the last step fails on it.
+      - name: Fetch the tablebases
+        continue-on-error: true
+        run: |
+          for men in 3 4 5; do ./tests/tbfetch.sh --men "$men"; done
+      - name: Break each gate on purpose and require it to notice
+        env:
+          SHARE: ${{ matrix.share }}
+        run: |
+          rc=0
+          ./tests/negative_control.sh built "$SHARE" > controls.out 2>&1 || rc=$?
+          cat controls.out
+          [ "$rc" = 0 ] || exit 1
+          # A skipped row leaves the status at 0. The iwyu row is the one allowed to:
+          # its tool is in the container iwyu.yml runs in, not on this runner.
+          if grep SKIPPED controls.out | grep -v 'iwyu.sh could not run'; then
+            echo "a row did not run, so it proved nothing."
+            exit 1
+          fi
