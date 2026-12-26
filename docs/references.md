@@ -13,6 +13,8 @@ Audience: all developers.
   - [Wiki][sf-wiki] -- building, usage, UCI commands, terminology, for users.
   - [Regression tests][sf-regression] -- what a `Bench:` line means and how it is produced.
   - [Releases][sf-releases] -- the tagged commits and their bench numbers.
+    [Stockfish 19][sf-19] is where the pawn-pair features arrived and the secondary net went. The
+    network has changed since; [engine-eval.md](engine-eval.md) describes the one in the tree.
   - [Fishtest][fishtest] -- the distributed testing framework. A functional change lands
     with an SPRT result from here.
   - [Discord][sf-discord] | [Discussions][sf-discussions]
@@ -67,6 +69,8 @@ under `src/universal/` are built at `-std=c++20`, and the embed object adds
 standard that matches the translation unit.
 
 - [cppreference][cppref] -- the day-to-day lookup, with per-revision notes.
+- [C++ working draft, HTML][cxx-draft] -- a clause by its stable name, `[basic.life]`. It is the
+  NEXT standard's text, ahead of both documents below, so conformance is read from those.
 - [C++17 working draft, N4659][n4659] -- the standard the engine compiles at.
 - [C++20 working draft, N4861][n4861] -- what the universal binary's objects compile at.
 - [P1967, `#embed`][p1967] -- the proposal, adopted for C++26 and accepted by both compilers
@@ -79,6 +83,9 @@ standard that matches the translation unit.
   without `explicit` are one that is not.
 - [GCC C++ status][gcc-cxx] | [Clang C++ status][clang-cxx] -- which features each compiler
   in the matrix actually implements.
+- [GCC releases][gcc-releases] | [LLVM releases][llvm-releases] -- each release's changes, to
+  read before a workflow's compiler moves. One is live here: from GCC 16 a `g++` given no `-std`
+  compiles gnu++20, so a probe that omits the flag is not testing the engine's dialect.
 - [Compiler Explorer][godbolt] -- for checking what a change compiles to before measuring it.
 
 ### Build, Makefile and toolchain
@@ -99,6 +106,21 @@ to `src/Makefile`.
   `llvm-profdata merge`.
 - [Reproducible builds][repro-builds] -- why a build stamp makes two builds of one commit
   differ, which `tests/textequal.sh` has to neutralise.
+
+## Architecture
+
+Background for [architecture.md](architecture.md).
+
+- [Parnas, "On the Criteria To Be Used in Decomposing Systems into Modules"][parnas] -- a
+  module is a decision hidden from the rest, not a step of the program. Each seam hides one:
+  which host the engine runs in.
+- Lakos, *Large-Scale C++ Software Design* (1996) and *Large-Scale C++ Volume I* (2019) --
+  physical design: a dependency is what the include graph and the linker see, whatever the
+  classes say. `tests/depcheck.sh` reads the first and `tests/linkcheck.sh` the second.
+- [Seemann, "Composition Root"][comp-root] -- one place that may name every implementation and
+  that nothing names, which is `src/shell/engine.cpp`.
+- [Kladov, "ARCHITECTURE.md"][arch-md] -- a map answering where a thing lives, holding only what
+  seldom changes.
 
 ## Type design
 
@@ -150,6 +172,20 @@ perf gates.
   the directives `src/incbin/incbin.h` embeds the net with. The general results this tree uses
   are in [performance.md](performance.md); the per-generation tables are not copied
   anywhere, because they change every generation.
+- [uops.info][uops] -- measured latency, throughput and port use, searched by instruction: the
+  second source to read before arguing from one row of Agner's tables.
+- [llvm-mca][llvm-mca] -- port pressure and throughput of one block, computed. It models no
+  cache hierarchy, no front end and no branch prediction, so it cannot price a table or a branch.
+- [Bakhvalov, *Performance Analysis and Tuning on Modern CPUs*][perf-book] -- the top-down
+  method, for turning the counters `tests/perfcounters.sh` prints into a named bottleneck.
+- [Mytkowicz et al., "Producing Wrong Data Without Doing Anything Obviously Wrong!"][wrong-data]
+  -- link order and the size of the environment can each move a timing by more than the change under
+  test. The case for a grid of compilers and build modes over one cell of it.
+- [Lemire, "Same instructions, different speed: code placement"][placement] -- that effect
+  isolated: three instructions, twice the time when the loop crosses a page. `textequal.sh` can be
+  green and a clock still move.
+- [Lemire, "The x86-64 levels do not match the hardware"][x86-levels] -- the psABI levels leave
+  out instructions every part at that level has. An `ARCH` here names a feature set, not a level.
 - [What every programmer should know about memory][drepper] -- cache lines and data layout,
   the background for the 32-byte transposition cluster.
 - [Callgrind manual][callgrind] -- the instrument `tests/perfbudget.sh`,
@@ -178,7 +214,11 @@ Background for the gates in [tooling-ci.md](tooling-ci.md).
 
 - [libFuzzer][libfuzzer] -- the in-process, coverage-guided engine behind
   `tests/fuzzsearch.sh`. The flag reference is where `-print_funcs`, `-max_total_time` and the
-  corpus arguments are defined.
+  corpus arguments are defined. It is maintained for bug fixes only and takes no new features.
+- [Kladov, "Finding Bugs"][finding-bugs] -- a bug the fuzzer missed is a defect in the fuzzer,
+  and a generated input is worth what its oracle is worth.
+- [How SQLite Is Tested][sqlite-testing] -- malformed files, failed allocations and I/O errors
+  each driven by a harness of its own, the shape of `tests/malformed.sh`.
 - [OSS-Fuzz / CIFuzz][cifuzz] -- the reference model for fuzzing in CI: minutes per change,
   hours on a schedule, and a corpus carried between runs.
 - [AddressSanitizer][asan] -- compiled into `tests/fuzzsearch.sh`'s harness and into
@@ -189,12 +229,20 @@ Background for the gates in [tooling-ci.md](tooling-ci.md).
   run, which is what `tests/lanecheck.sh` checks.
 - [GitHub Actions: reusing workflows][gha-reuse] -- the `uses:` mechanism the umbrella
   workflow invokes each lane through.
+- [GitHub Actions: workflow dependency lockfiles][gha-lock] -- what `actions.lock` records and
+  what the runner refuses. It pins actions, transitive ones included, and no reusable workflow;
+  [locking a workflow's dependencies][gha-lock-howto] is the procedure.
+- [GitHub Actions: secure use][gha-secure] -- token permissions, untrusted input and third-party
+  actions. [zizmor's audits][zizmor] are the same rules as `docs.yml` checks them, one page per
+  finding, to read before `.github/zizmor.yml` gains an exception.
 - [fastchess][fastchess] -- the match runner `games.yml` and `tests/match.sh` both drive, at
   the same pinned revision. Its output is where the Elo and the error bar beside it come from.
 - [Sequential probability ratio test][sprt] -- the statistical test fishtest runs. An SPRT
   result is what a functional change ships with.
 - [Mutation testing][mutation-testing] -- the discipline `tests/negative_control.sh`
   implements: a gate is credited only when a deliberate defect makes it fail.
+  [Petrović et al., "Practical Mutation Testing at Scale"][mutation-scale] is the case for
+  planting few mutants, chosen and only in changed code, over mutating a whole tree.
 - [Metamorphic testing][metamorphic] -- the frame for the differential gates, which compare
   two builds rather than asserting an expected value.
 - [Bash pitfalls][bash-pitfalls] -- the reference for the shell traps the gates hit:
@@ -209,6 +257,7 @@ Background for the gates in [tooling-ci.md](tooling-ci.md).
 - [ODbL][odbl] -- the licence on the network training data.
 
 [agner]:            https://www.agner.org/optimize/
+[arch-md]:          https://matklad.github.io/2021/02/06/ARCHITECTURE.md.html
 [asan]:             https://clang.llvm.org/docs/AddressSanitizer.html
 [bash-pitfalls]:    https://mywiki.wooledge.org/BashPitfalls
 [callgrind]:        https://valgrind.org/docs/manual/cl-manual.html
@@ -219,8 +268,9 @@ Background for the gates in [tooling-ci.md](tooling-ci.md).
 [clang-cli]:        https://clang.llvm.org/docs/ClangCommandLineReference.html
 [clang-cxx]:        https://clang.llvm.org/cxx_status.html
 [clang-pgo]:        https://clang.llvm.org/docs/UsersManual.html#profile-guided-optimization
+[comp-root]:        https://blog.ploeh.dk/2011/07/28/CompositionRoot/
 [core-guidelines]:  https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines
-[cppref]:           https://en.cppreference.com/w/cpp
+[cppref]:           https://en.cppreference.com/cpp
 [cpw]:              https://www.chessprogramming.org/Main_Page
 [cpw-960]:          https://www.chessprogramming.org/Chess960
 [cpw-ab]:           https://www.chessprogramming.org/Alpha-Beta
@@ -243,14 +293,20 @@ Background for the gates in [tooling-ci.md](tooling-ci.md).
 [cpw-tt]:           https://www.chessprogramming.org/Transposition_Table
 [cpw-zobrist]:      https://www.chessprogramming.org/Zobrist_Hashing
 [cuckoo]:           https://web.archive.org/web/20201107002606/https://marcelk.net/2013-04-06/paper/upcoming-rep-v2.pdf
+[cxx-draft]:        https://eel.is/c++draft/
 [drepper]:          https://www.akkadia.org/drepper/cpumemory.pdf
 [fastchess]:        https://github.com/Disservin/fastchess
+[finding-bugs]:     https://matklad.github.io/2026/09/19/finding-bugs.html
 [fishtest]:         https://tests.stockfishchess.org/tests
 [gcc-attr]:         https://gcc.gnu.org/onlinedocs/gcc/Common-Function-Attributes.html
 [gcc-cxx]:          https://gcc.gnu.org/projects/cxx-status.html
 [gcc-instrument]:   https://gcc.gnu.org/onlinedocs/gcc/Instrumentation-Options.html
 [gcc-optimize]:     https://gcc.gnu.org/onlinedocs/gcc/Optimize-Options.html
-[gha-reuse]:        https://docs.github.com/en/actions/sharing-automations/reusing-workflows
+[gcc-releases]:     https://gcc.gnu.org/releases.html
+[gha-lock]:         https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles
+[gha-lock-howto]:   https://docs.github.com/en/actions/how-tos/secure-your-work/lock-workflow-dependencies
+[gha-reuse]:        https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows
+[gha-secure]:       https://docs.github.com/en/actions/reference/security/secure-use
 [gha-syntax]:       https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax
 [gnu-conventions]:  https://www.gnu.org/prep/standards/html_node/Makefile-Conventions.html
 [gnu-make]:         https://www.gnu.org/software/make/manual/make.html
@@ -262,10 +318,13 @@ Background for the gates in [tooling-ci.md](tooling-ci.md).
 [lc0-data]:         https://storage.lczero.org/files/training_data
 [libfuzzer]:        https://llvm.org/docs/LibFuzzer.html
 [llvm-lto]:         https://llvm.org/docs/LinkTimeOptimization.html
+[llvm-mca]:         https://llvm.org/docs/CommandGuide/llvm-mca.html
+[llvm-releases]:    https://releases.llvm.org/
 [llvm-vec]:         https://llvm.org/docs/Vectorizers.html
 [madvise]:          https://man7.org/linux/man-pages/man2/madvise.2.html
 [memcheck]:         https://valgrind.org/docs/manual/mc-manual.html
 [metamorphic]:      https://en.wikipedia.org/wiki/Metamorphic_testing
+[mutation-scale]:   https://arxiv.org/abs/2102.11378
 [mutation-testing]: https://en.wikipedia.org/wiki/Mutation_testing
 [n4659]:            https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2017/n4659.pdf
 [n4861]:            https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2020/n4861.pdf
@@ -275,9 +334,13 @@ Background for the gates in [tooling-ci.md](tooling-ci.md).
 [nnue-pytorch]:     https://github.com/official-stockfish/nnue-pytorch
 [odbl]:             https://opendatacommons.org/licenses/odbl/odbl-10.txt
 [parent]:           https://sean-parent.stlab.cc/papers-and-presentations/
+[parnas]:           https://doi.org/10.1145/361598.361623
+[perf-book]:        https://github.com/dendibakh/perf-book
 [pfpl]:             https://www.cs.cmu.edu/~rwh/pfpl.html
 [boolblind]:        https://existentialtype.wordpress.com/2011/03/15/boolean-blindness/
+[placement]:        https://lemire.me/blog/2026/12/08/same-instructions-different-speed-code-placement/
 [repro-builds]:     https://reproducible-builds.org/docs/
+[sf-19]:            https://stockfishchess.org/blog/2026/stockfish-19/
 [sf-discord]:       https://discord.gg/GWDRS3kU6R
 [sf-discussions]:   https://github.com/official-stockfish/Stockfish/discussions
 [sf-regression]:    https://github.com/official-stockfish/Stockfish/wiki/Regression-Tests
@@ -285,6 +348,7 @@ Background for the gates in [tooling-ci.md](tooling-ci.md).
 [sf-wiki]:          https://github.com/official-stockfish/Stockfish/wiki
 [shellcheck]:       https://www.shellcheck.net/
 [sprt]:             https://en.wikipedia.org/wiki/Sequential_probability_ratio_test
+[sqlite-testing]:   https://www.sqlite.org/testing.html
 [stockfish]:        https://github.com/official-stockfish/Stockfish
 [syzygy]:           https://www.chessprogramming.org/Syzygy_Bases
 [syzygy-gen]:       https://github.com/syzygy1/tb
@@ -293,5 +357,9 @@ Background for the gates in [tooling-ci.md](tooling-ci.md).
 [tsan]:             https://clang.llvm.org/docs/ThreadSanitizer.html
 [ubsan]:            https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html
 [uci]:              https://backscattering.de/chess/uci/
+[uops]:             https://uops.info/
 [valgrind]:         https://valgrind.org/docs/manual/manual.html
+[wrong-data]:       https://doi.org/10.1145/1508244.1508275
+[x86-levels]:       https://lemire.me/blog/2026/12/09/the-x86-64-levels-do-not-match-the-hardware/
 [zero-overhead]:    https://www.stroustrup.com/ETAPS-corrected-draft.pdf
+[zizmor]:           https://docs.zizmor.sh/audits/

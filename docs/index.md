@@ -17,7 +17,7 @@ is the claim this set makes about it.
 | [type-design.md](type-design.md) | the value domain: what each quantity means and which are distinguishable | anyone adding a type or changing an encoding | cold |
 | [performance.md](performance.md) | the seven axes, what each proves and what it cannot see; `fingerprint.sh` | anyone measuring a refactor or an optimisation | hot |
 | [tooling-ci.md](tooling-ci.md) | `tests/`, `scripts/`, `.github/workflows/` | anyone adding or running a gate | hot |
-| [references.md](references.md) | external links: chess programming, C++17, Make, LTO, gates | all developers | cold |
+| [references.md](references.md) | external links: chess programming, C++17, Make, architecture, LTO, gates and CI | all developers | cold |
 | [writing.md](writing.md) | technical writing: pages, code comments, commit messages; the site they are published as | anyone writing prose about this code | cold |
 | [glossary.md](glossary.md) | the vocabulary, in tiers | all contributors | cold |
 

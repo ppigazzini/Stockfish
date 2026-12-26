@@ -130,6 +130,6 @@ plugins:
         Tooling and CI:
           - tooling-ci.md: "`tests/`, `scripts/`, `.github/workflows/`"
         Reference:
-          - references.md: "external links: chess programming, C++17, Make, LTO, gates"
+          - references.md: "external links: chess programming, C++17, Make, architecture, LTO, gates and CI"
           - writing.md: "technical writing: pages, code comments, commit messages; the site they are published as"
           - glossary.md: "the vocabulary, in tiers"
