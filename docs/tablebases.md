@@ -136,13 +136,19 @@ before a byte of content is read:
 | Check | Value | On failure |
 |---|---|---|
 | file name | `KQvK.rtbw` for WDL, `.rtbz` for DTZ | the file is not found, so the table is absent |
-| size | `st_size % 64 == 16` | "Corrupt tablebase file", `baseAddress` left null |
-| magic, first 4 bytes | `71 E8 23 5D` WDL, `D7 66 0C A5` DTZ | "Corrupted table in file", unmapped, null |
+| size | `st_size % 64 == 16` | "Corrupt tablebase file", exit 1 |
+| magic, first 4 bytes | `71 E8 23 5D` WDL, `D7 66 0C A5` DTZ | "Corrupted table in file", exit 1 |
 
-**A refusal here is not fatal, and that is deliberate.** The size test is all this reader can say
-about an interrupted download, and it runs on the first *probe* -- so ending the process there would
-end it mid-search with a GUI waiting on a `bestmove`. A refused table is a table the engine does not
-have, which is a state it already knows how to be in.
+**A table the engine cannot use ends it.** `unusable_table` prints the reason to stderr and exits 1,
+for the two checks above, for a header `set` refuses and for a file the system will not map. The
+user named the directory, so an engine that dropped the table and played on would be playing without
+what it was told to use. A table that is absent is not an error: the probe reports `FAIL` and the
+search goes on.
+
+**The exit is `std::_Exit`, because it runs on a search thread.** The first *probe* is what finds the
+table, so `exit()` there would wait for the lock on stdin that the UCI thread holds until the next
+command, and would run `~TBTable`, which unmaps the tables the other search threads are reading: the
+engine hangs or dies on a signal.
 
 The mapping is `MAP_SHARED`, `PROT_READ`, with `madvise(MADV_RANDOM)`: the tables are paged in on
 demand and never read end to end.
@@ -361,7 +367,7 @@ grep -n 'syzygy = no\|NO_TABLEBASES' src/Makefile
 | gate | what it proves here | owned by |
 |---|---|---|
 | `tests/tbfetch.sh` | the corpus every other row needs, verified by magic rather than by HTTP status | this page |
-| `tests/malformed.sh` | a known-bad table is still refused | this page |
+| `tests/malformed.sh` | a known-bad table still stops the engine, with a diagnostic | this page |
 | `tests/tbpv.py` | the PV extension stops at `MAX_PLY` and terminates | this page |
 | `tests/fuzz.py --harness tb` | mutated bytes reach the decoder, and one table's corruption does not reach another's verdict | [tooling-ci.md](tooling-ci.md) |
 
@@ -434,6 +440,7 @@ and a blob hides that:
 | `bitstream-walk` | a block index from the padded region of `blockLength[]` | a forward stream walk leaving the mapping at both ends |
 | `sparse-block` | the first `SparseEntry` block index = `0xFFFFFFFF` | a block far past `blockLengthSize` |
 | `short-table` | `KQvK.rtbw` cut to 80 bytes, a size a table may have | a block span outside the mapping, with every field in its domain |
+| `worker-refusal` | `KRvK.rtbw` one byte short, reached by a capture with four threads searching | an `exit()` that hangs on stdin or unmaps the tables under the other threads |
 | `symmetric-dtz-black` | a `KPvKP` pair whose DTZ file sets `STM` on every file | `probe_dtz` recursing until ASan's stack-overflow; exit 139 from upstream |
 | `symmetric-dtz-white` | the same pair with `STM` clear, as every real table has it | nothing -- the control: it must load without a diagnostic |
 | `alloc-failure` | 16 threads with 128 MB of address space left | an allocation the host refuses, rather than a corrupt file |
@@ -451,9 +458,11 @@ that carried the defect it covers, and the commit that closed it records that ou
 the rule for adding one -- a fixture that has never been seen red is a fixture nobody has shown
 can fail.
 
-A refusal is four things and all four are checked: the process exits 0, it prints a diagnostic
-naming the file, no sanitizer reports anything, and **it still answers**. A parser that takes
-the engine down with it has not refused a file, it has been defeated by one.
+A refusal is four things and all four are checked: it prints a diagnostic naming the file, the process
+ends by itself with exit 1, **it plays no move**, and no sanitizer reports anything. The gate leaves
+stdin open and quiet while it waits, because an exit that hangs on the stdin lock ends as soon as the
+next command arrives. `sparse-block` is judged on survival instead: nothing in the format says its
+block index is wrong, so the reader cannot refuse it and must stay inside `blockLength[]`.
 
 It builds its own engine under `sanitize="address undefined" debug=yes`, from the **working
 tree** rather than from `HEAD`, because the gate exists to be run on a change before that change

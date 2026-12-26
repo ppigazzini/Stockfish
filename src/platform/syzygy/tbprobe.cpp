@@ -361,6 +361,22 @@ bool fits(const u8* p, u64 count, u64 stride, const u8* end) {
     return count == 0 || stride <= room / count;
 }
 
+// End the process on a table it cannot use: a corrupt one, or one the system will
+// not map. The user named the directory it came from, so an engine that dropped
+// the table and played on would be playing without what it was told to use, and a
+// line on stderr would be all that said so.
+//
+// std::_Exit and not exit(). The first PROBE is what finds the table -- init counts
+// the files and maps none -- so this runs on a search thread, and exit() there
+// waits for the lock on stdin, which the UCI thread holds until the next command
+// arrives, and destroys TBTables, whose ~TBTable unmaps the tables the other
+// search threads are reading.
+[[noreturn]] sf_cold_path void unusable_table(std::string_view             what,
+                                              const std::filesystem::path& file) {
+    std::cerr << what << file.string() << std::endl;
+    std::_Exit(EXIT_FAILURE);
+}
+
 // Tablebases data layout is structured as following:
 //
 //  TBFile:   memory maps/unmaps the physical .rtbw and .rtbz files
@@ -418,19 +434,8 @@ class TBFile: public std::ifstream {
             return *baseAddress = nullptr, nullptr;
         }
 
-        // Refused, not fatal. The size test is all this reader can say about an
-        // interrupted download, and it runs on the first PROBE -- init counts
-        // the file and maps nothing -- so ending the process here ended it in
-        // the middle of a search, with no bestmove and a GUI waiting on one. A
-        // refused table is a table the engine does not have, which is a state it
-        // already knows how to be in: the magic mismatch below leaves
-        // baseAddress null for exactly this reason.
         if (statbuf.st_size % 64 != 16)
-        {
-            std::cerr << "Corrupt tablebase file " << fname.string() << std::endl;
-            ::close(fd);
-            return *baseAddress = nullptr, nullptr;
-        }
+            unusable_table("Corrupt tablebase file ", fname);
 
         *mapping     = statbuf.st_size;
         *size        = usize(statbuf.st_size);
@@ -438,10 +443,7 @@ class TBFile: public std::ifstream {
         ::close(fd);
 
         if (*baseAddress == MAP_FAILED)
-        {
-            std::cerr << "Could not mmap() " << fname.string() << std::endl;
-            exit(EXIT_FAILURE);
-        }
+            unusable_table("Could not mmap() ", fname);
 
         #if defined(MADV_RANDOM)
         madvise(*baseAddress, statbuf.st_size, MADV_RANDOM);
@@ -458,49 +460,29 @@ class TBFile: public std::ifstream {
         DWORD size_low = GetFileSize(fd, &size_high);
 
         if (size_low % 64 != 16)
-        {
-            std::cerr << "Corrupt tablebase file " << fname.string() << std::endl;
-            CloseHandle(fd);
-            return *baseAddress = nullptr, nullptr;
-        }
+            unusable_table("Corrupt tablebase file ", fname);
 
         HANDLE mmap = CreateFileMapping(fd, nullptr, PAGE_READONLY, size_high, size_low, nullptr);
         CloseHandle(fd);
 
         if (!mmap)
-        {
-            std::cerr << "CreateFileMapping() failed" << std::endl;
-            exit(EXIT_FAILURE);
-        }
+            unusable_table("CreateFileMapping() failed, name = ", fname);
 
         *mapping     = u64(mmap);
         *size        = usize((u64(size_high) << 32) | size_low);
         *baseAddress = MapViewOfFile(mmap, FILE_MAP_READ, 0, 0, 0);
 
         if (!*baseAddress)
-        {
-            std::cerr << "MapViewOfFile() failed, name = " << fname.string()
-                      << ", error = " << GetLastError() << std::endl;
-            exit(EXIT_FAILURE);
-        }
+            unusable_table("MapViewOfFile() failed, error = " + std::to_string(GetLastError())
+                             + ", name = ",
+                           fname);
     #endif
         u8* data = (u8*) *baseAddress;
 
         constexpr u8 Magics[][4] = {{0xD7, 0x66, 0x0C, 0xA5}, {0x71, 0xE8, 0x23, 0x5D}};
 
-        // Declined, not fatal, and for the reason the size check above is: a bad
-        // magic is a CORRUPT FILE, which is the user's tablebase directory being
-        // wrong rather than the engine being unable to continue. exit() here took
-        // the whole session down mid-search -- one flipped byte in a .rtbw and a
-        // UCI host lost its engine with no bestmove for the go it had sent. The
-        // mapping has to go back first: unlike the size check this runs after
-        // mmap succeeded, so returning null without unmapping would leak it.
         if (memcmp(data, Magics[type == WDL], 4))
-        {
-            std::cerr << "Corrupted table in file " << fname.string() << std::endl;
-            unmap(*baseAddress, *mapping);
-            return *baseAddress = nullptr, nullptr;
-        }
+            unusable_table("Corrupted table in file ", fname);
 
         return data + 4;  // Skip Magics's header
     }
@@ -1933,22 +1915,12 @@ bool set(T& e, u8* data, const u8* end) {
     return true;
 }
 
-// If the TB file corresponding to the given position is already memory-mapped
-// then return its base address, otherwise, try to memory map and init it. Called
-// at every probe, memory map, and init only at first access. Function is thread
-// safe and can be called concurrently.
+// The first access to a table: memory map the file and init it, or find it
+// absent. Out of line, so that a probe of a mapped table pays for none of it.
 template<TBType Type>
-void* mapped(TBTable<Type>& e, const Position& pos) {
+sf_cold_path void* map_at_first_access(TBTable<Type>& e, const Position& pos) {
 
-    static std::mutex mutex;
-    // Because TB is the only usage of materialKey, check it here in debug mode
-    assert(pos.material_key_is_ok());
-
-    // Use 'acquire' to avoid a thread reading 'ready' == true while
-    // another is still working. (compiler reordering may cause this).
-    if (e.ready.load(std::memory_order_acquire))
-        return e.baseAddress;  // Could be nullptr if file does not exist
-
+    static std::mutex            mutex;
     std::scoped_lock<std::mutex> lk(mutex);
 
     if (e.ready.load(std::memory_order_relaxed))  // Recheck under lock
@@ -1968,19 +1940,32 @@ void* mapped(TBTable<Type>& e, const Position& pos) {
     usize size = 0;
     u8*   data = TBFile(fname).map(&e.baseAddress, &e.mapping, &size, Type);
 
-    // A table whose own header describes something the file does not hold is
-    // refused exactly as a bad magic is: unmapped, baseAddress left null, the
-    // probe reporting FAIL and the search carrying on without it. The engine has
-    // no way to tell a truncated table from a crafted one, and no reason to.
+    // A header that describes something the file does not hold is as fatal as a
+    // bad magic. The engine has no way to tell a truncated table from a crafted
+    // one, and no reason to.
     if (data && !set(e, data, (const u8*) e.baseAddress + size))
-    {
-        std::cerr << "Corrupted table in file " << fname << std::endl;
-        TBFile::unmap(e.baseAddress, e.mapping);
-        e.baseAddress = nullptr;
-    }
+        unusable_table("Corrupted table in file ", fname);
 
     e.ready.store(true, std::memory_order_release);
     return e.baseAddress;
+}
+
+// If the TB file corresponding to the given position is already memory-mapped
+// then return its base address, otherwise, try to memory map and init it. Called
+// at every probe, memory map, and init only at first access. Function is thread
+// safe and can be called concurrently.
+template<TBType Type>
+void* mapped(TBTable<Type>& e, const Position& pos) {
+
+    // Because TB is the only usage of materialKey, check it here in debug mode
+    assert(pos.material_key_is_ok());
+
+    // Use 'acquire' to avoid a thread reading 'ready' == true while
+    // another is still working. (compiler reordering may cause this).
+    if (e.ready.load(std::memory_order_acquire))
+        return e.baseAddress;  // Could be nullptr if file does not exist
+
+    return map_at_first_access(e, pos);
 }
 
 template<TBType Type, typename Ret = typename TBTable<Type>::Ret>

@@ -314,8 +314,11 @@ def harness_tb(rng, deadline, findings):
     it was, at about one iteration in twenty, once the crashes that hid it were
     fixed.
 
-    So the first probe is the STIMULUS and is judged on liveness alone, and the
-    second probe reads a table the mutation did not touch and must STILL HIT IT.
+    So the first probe is the STIMULUS, and it may end two ways. Either the
+    reader finds the table corrupt, and the engine names the mutated file and
+    exits 1, which closes the iteration; or it decodes the table and plays. The
+    second probe then reads a table the mutation did not touch and must STILL HIT
+    IT.
     The claim is tbhits, not the move: see the comment on the reference below
     for the two measurements that rule the move out. It is not vacuous -- it
     fails if a corrupt table's parse spills into a neighbour or leaves the
@@ -351,9 +354,9 @@ def harness_tb(rng, deadline, findings):
     #
     #   * Fixing that by taking the reference per ORDERED PAIR still fails,
     #     because the stimulus changes the first search itself: a corrupt table
-    #     that gets REFUSED makes the first probe search without tablebases, and
-    #     the second search inherits that instead. The reference cannot hold the
-    #     first search fixed, because the first search is the experiment.
+    #     that gets DECODED gives the first probe other verdicts, and the second
+    #     search inherits what they led to. The reference cannot hold the first
+    #     search fixed, because the first search is the experiment.
     #
     # What survives both is TBHITS ON THE SECOND PROBE. The intact stem's files
     # were copied in clean and never touched, so a probe of them must still hit
@@ -414,9 +417,16 @@ def harness_tb(rng, deadline, findings):
                 )
             if "Found 0 WDL" in out:
                 raise SystemExit("fuzz: RIG FAULT -- no tablebase was loaded")
-            # Refusing a corrupt file is correct. Answering from it is correct
-            # only if the engine accepted it. Crashing or hanging is not, and
-            # neither is stopping between the two probes.
+            # Refusing the corrupt file is correct, and it ends the engine: exit
+            # 1, with the diagnostic on the file that was mutated and no other.
+            # Answering from it is correct only if the engine accepted it.
+            # Crashing or hanging is not, and neither is stopping without a reason.
+            refused = [line for line in out.splitlines() if "orrupt" in line]
+            if any(name not in line for line in refused):
+                findings.append(("tb", f"an intact table refused beside {name}", victim))
+                return n
+            if rc == 1 and refused:
+                continue
             got = tb_verdicts(out)
             if len(got) < 2:
                 findings.append(("tb", f"no bestmove after a corrupt {hurt} table", victim))

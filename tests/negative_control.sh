@@ -986,6 +986,28 @@ if selected malformed-symmetric; then
     fi
 fi
 
+row malformed-worker
+if selected malformed-worker; then
+    # How the process ends, which no other fixture sees: each has its table at the
+    # root, on the UCI thread, where exit() works. From a search thread exit()
+    # waits on the stdin lock or unmaps the tables under the other threads, so the
+    # gate must go red on worker-refusal alone.
+    echo "negative-control: malformed-worker -- a corrupt table ending in exit(), not _Exit"
+    mutate src/platform/syzygy/tbprobe.cpp \
+        'std::_Exit(EXIT_FAILURE);' \
+        'exit(EXIT_FAILURE);'
+    ./tests/malformed.sh >/dev/null 2>&1; NCRC=$?
+    restore
+    if [ "$NCRC" = "2" ]; then
+        echo "  SKIPPED -- malformed.sh could not build or run"; SKIP=$((SKIP+1))
+    elif [ "$NCRC" = "0" ]; then
+        echo "  NOT DETECTED -- an engine that cannot stop from a search thread passed"
+        FAIL=$((FAIL+1))
+    else
+        echo "  ok, red (1)"; PASS=$((PASS+1))
+    fi
+fi
+
 # --------------------------------------------------------------- uci_driver
 
 row uci_driver

@@ -177,7 +177,7 @@ jobs:
       - name: Lower ALSR entropy
         run: sudo sysctl -w vm.mmap_rnd_bits=28
 
-      # Nine of the gate's fixtures are bytes of REAL tables, and the gate fails
+      # Most of the gate's fixtures are bytes of REAL tables, and the gate fails
       # rather than passes when they cannot run, so the corpus is cached on the
       # script that decides it -- the key platformbattery.yml caches it under.
       # The mirror is then needed only on a cold cache: an outage there once

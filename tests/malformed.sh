@@ -19,11 +19,12 @@
 #
 # What a refusal means here, and all four parts are checked:
 #
-#   * the process exits 0 -- not a signal, not an abort;
 #   * it prints a diagnostic naming the file, so an operator can act;
-#   * no sanitizer reports anything;
-#   * it still answers. A parser that takes the engine down with it has not
-#     refused the file, it has been defeated by it.
+#   * the process ends by itself with exit 1 -- not a signal, not an abort, and
+#     not a wait for the next command;
+#   * it plays no move. The user asked for these tables, and an engine that drops
+#     one and plays on hides that it is not using them;
+#   * no sanitizer reports anything.
 #
 # Built under `sanitize="address undefined" debug=yes`, so an out-of-bounds
 # access that the shipped build would absorb into mmap page padding is reported
@@ -32,7 +33,7 @@
 #
 # Exit codes:  0 every fixture refused   1 a fixture was not   2 skipped
 #
-# A SKIP IS NOT A PASS, and ten of the nineteen fixtures below need the 3-man
+# A SKIP IS NOT A PASS, and most of the fixtures below need the 3-man
 # corpus. Reaching the end with any of them unrun exits 2, the code this header
 # has always named: a gate that returns 0 over half its cases counts in a lane
 # summary as coverage it did not provide.
@@ -51,7 +52,7 @@ EXE=${EXE:-}
 # -- so a GIT WORKTREE starts without it while the checkout it was cut from has
 # it already. `git rev-parse --git-common-dir` names that checkout's .git, and
 # its parent is where tbfetch.sh put the tables, so a worktree finds them
-# instead of skipping ten fixtures a metre from the files.
+# instead of skipping fixtures a metre from the files.
 corpus_default() {
     local common
     [ -d "$ROOT/tests/syzygy-3man" ] && { echo "$ROOT/tests/syzygy-3man"; return; }
@@ -74,7 +75,7 @@ usage: tests/malformed.sh [--exe PATH] [--arch ARCH] [--jobs N] [--corpus DIR]
                 it appears to.
   --arch ARCH   build architecture (default x86-64-avx2)
   --jobs N      parallel build jobs (default: nproc)
-  --corpus DIR  3-man Syzygy tables for the ten corpus fixtures. Defaults to
+  --corpus DIR  3-man Syzygy tables for the corpus fixtures. Defaults to
                 tests/syzygy-3man in this tree, then in the checkout a worktree
                 was cut from. Without them the gate exits 2, not 0.
 EOF
@@ -266,22 +267,50 @@ FIXTURES=(
 PASS=0; FAIL=0; SKIP=0
 note() { echo "  $*"; }
 
-# Drive one probe and judge the four parts of a refusal.
+# Drive one probe, and leave stdin open and quiet until the engine answers.
 #
-# Hold stdin open past the search. Piping the commands in closes it, the UCI loop
-# reads EOF and quits mid-search, and every fixture then "passes" by returning
-# before it reached the decoder.
+# Both halves matter. Closing stdin makes the UCI loop quit mid-search, and every
+# fixture then "passes" by returning before it reached the decoder. Sending a
+# command instead wakes the thread that reads them, and an engine whose exit was
+# waiting on that thread -- as exit() called from a search thread does -- ends as
+# if it had stopped by itself. So `quit` goes in only behind a bestmove.
+cat > "$WORK/probe.py" <<'PY'
+import subprocess
+import sys
+import threading
+
+exe, tables, fen, threads = sys.argv[1:5]
+engine = subprocess.Popen(
+    [exe], text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+)
+wedged = threading.Timer(60, engine.kill)
+wedged.start()
+engine.stdin.write(
+    f"setoption name Threads value {threads}\nsetoption name SyzygyPath value {tables}\n"
+    f"position fen {fen}\ngo depth 8\n"
+)
+engine.stdin.flush()
+for line in engine.stdout:
+    print(line, end="")
+    if line.startswith("bestmove"):
+        engine.stdin.write("quit\n")
+        engine.stdin.flush()
+code = engine.wait()
+wedged.cancel()
+sys.exit(code if code >= 0 else 128 - code)
+PY
+
+# Judge the four parts of a refusal.
 check() {
-    local name=$1 dir=$2 fen=$3 out rc
-    out=$( ( printf 'setoption name SyzygyPath value %s\nisready\n' "$dir"; sleep 0.4;
-             printf 'position fen %s\ngo depth 8\n' "$fen"; sleep 4;
-             printf 'quit\n'; sleep 0.3 ) \
-           | ( cd "$EXEDIR" && timeout -s KILL 60 "$EXE" ) 2>&1 )
+    local name=$1 dir=$2 fen=$3 threads=${4:-1} out rc
+    out=$(cd "$EXEDIR" && python3 "$WORK/probe.py" "$EXE" "$dir" "$fen" "$threads" 2>&1)
     rc=$?
 
     local bad=0
-    if [ "$rc" != "0" ]; then
-        note "exit $rc -- a refusal exits 0"; bad=1
+    if [ "$rc" = "137" ]; then
+        note "still running after 60s -- it neither played nor stopped"; bad=1
+    elif [ "$rc" != "1" ]; then
+        note "exit $rc -- a corrupt table ends the process with 1"; bad=1
     fi
     if grep -qE 'AddressSanitizer|runtime error:|LeakSanitizer|UndefinedBehaviorSanitizer' \
        <<< "$out"; then
@@ -294,13 +323,13 @@ check() {
         grep -m2 -E 'terminate called|Assertion|attempt to subscript' <<< "$out" | sed 's/^/    /'
         bad=1
     fi
-    # A silent refusal is half a refusal: the operator has a table that is not
-    # being used and nothing saying so.
+    # An exit without a reason is half a refusal: the operator has an engine that
+    # died and nothing naming the file to replace.
     if ! grep -qi 'corrupt' <<< "$out"; then
         note "no diagnostic -- the file was refused without saying so, or accepted"; bad=1
     fi
-    if ! grep -q '^bestmove' <<< "$out"; then
-        note "no bestmove -- the engine stopped answering"; bad=1
+    if grep -q '^bestmove' <<< "$out"; then
+        note "a bestmove -- the engine played on without the table"; bad=1
     fi
 
     if [ "$bad" = "0" ]; then
@@ -517,7 +546,7 @@ if [ -f "$CORPUS/KRvK.rtbw" ]; then
     dir="$WORK/fx/huffman-noncanon"
     mkdir -p "$dir"; cp "$CORPUS"/*.rtb? "$dir/"
     patch_bytes "$dir/KRvK.rtbw" 32 220 108 111 29 250 109 40 189 0 65 158 113 213 163 212
-    check_survives "huffman-noncanon" "$dir" "4k3/8/8/8/8/8/8/3RK3 w - - 0 1"
+    check "huffman-noncanon" "$dir" "4k3/8/8/8/8/8/8/3RK3 w - - 0 1"
 else
     echo "malformed: huffman-noncanon SKIPPED -- no 3-man corpus; run tests/tbfetch.sh"
     SKIP=$((SKIP+1))
@@ -527,7 +556,7 @@ if [ -f "$CORPUS/KQvK.rtbw" ]; then
     dir="$WORK/fx/symbol-past-end"
     mkdir -p "$dir"; cp "$CORPUS"/*.rtb? "$dir/"
     patch_bytes "$dir/KQvK.rtbw" 144 1 222 248 35 189 268 220 66 15 228 85 229 65 108 212
-    check_survives "symbol-past-end " "$dir" "4k3/8/8/8/8/8/8/3QK3 w - - 0 1"
+    check "symbol-past-end " "$dir" "4k3/8/8/8/8/8/8/3QK3 w - - 0 1"
 else
     echo "malformed: symbol-past-end  SKIPPED -- no 3-man corpus; run tests/tbfetch.sh"
     SKIP=$((SKIP+1))
@@ -542,7 +571,7 @@ if [ -f "$CORPUS/KNvK.rtbw" ]; then
     # is laid out to one plan and read to another. Upstream states that with an
     # assert, which -DNDEBUG deletes.
     patch_bytes "$dir/KNvK.rtbw" 4 192 41 124 33 37 5 7 61 88 54 110
-    check_survives "flags-vs-material" "$dir" "4k3/8/8/8/8/8/8/3NK3 w - - 0 1"
+    check "flags-vs-material" "$dir" "4k3/8/8/8/8/8/8/3NK3 w - - 0 1"
 else
     echo "malformed: flags-vs-material SKIPPED -- no 3-man corpus; run tests/tbfetch.sh"
     SKIP=$((SKIP+1))
@@ -558,7 +587,7 @@ if [ -f "$CORPUS/KRvK.rtbw" ]; then
     # own a deadline: the failure it covers is a HANG, and a harness that waits
     # for a wedged engine reports nothing at all.
     patch_bytes "$dir/KRvK.rtbw" 100 132 53 183 119 76 185 57 183 198
-    check_survives "cyclic-btree   " "$dir" "4k3/8/8/8/8/8/8/3RK3 w - - 0 1"
+    check "cyclic-btree   " "$dir" "4k3/8/8/8/8/8/8/3RK3 w - - 0 1"
 else
     echo "malformed: cyclic-btree    SKIPPED -- no 3-man corpus; run tests/tbfetch.sh"
     SKIP=$((SKIP+1))
@@ -574,7 +603,7 @@ if [ -f "$CORPUS/KQvK.rtbw" ]; then
     # a probability, not a certainty, and it is here because a sanitizer turns
     # that probability into a report.
     patch_bytes "$dir/KQvK.rtbw" 144 1 222 248 35 189 268 220 66 15 228 85 229 65 108 212
-    check_survives "bitstream-walk " "$dir" "4k3/8/8/8/8/8/8/3QK3 w - - 0 1"
+    check "bitstream-walk " "$dir" "4k3/8/8/8/8/8/8/3QK3 w - - 0 1"
 else
     echo "malformed: bitstream-walk  SKIPPED -- no 3-man corpus; run tests/tbfetch.sh"
     SKIP=$((SKIP+1))
@@ -603,13 +632,28 @@ if [ -f "$CORPUS/KQvK.rtbw" ]; then
     # One byte short, which is what an interrupted download leaves. Every Syzygy
     # table is 16 bytes past a multiple of 64 and TBFile::map has always tested
     # that -- but the test ran on the first PROBE, because Tablebases::init
-    # counts files and maps none, and it ended the process there: no bestmove,
-    # mid-search, on a file the load had already reported as found. The engine
-    # must refuse the table and keep playing without it.
+    # counts files and maps none, so the file it refuses is one the load has
+    # already reported as found.
     truncate -s -1 "$dir/KQvK.rtbw"
     check "truncated-table" "$dir" "4k3/8/8/8/8/8/8/3QK3 w - - 0 1"
 else
     echo "malformed: truncated-table  SKIPPED -- no 3-man corpus; run tests/tbfetch.sh"
+    SKIP=$((SKIP+1))
+fi
+
+if [ -f "$CORPUS/KRvK.rtbw" ]; then
+    dir="$WORK/fx/worker-refusal"
+    mkdir -p "$dir"
+    cp "$CORPUS"/*.rtb? "$dir/"
+    # The same cut, met by a SEARCH thread. Every other fixture has its table at
+    # the root, where the UCI thread probes it. This root has four men, one more
+    # than the corpus, so KRvK is reached by a capture inside the search with
+    # three more threads probing beside it. exit() called there hangs on stdin or
+    # dies on a signal as it unmaps the tables the others are reading.
+    truncate -s -1 "$dir/KRvK.rtbw"
+    check "worker-refusal " "$dir" "8/8/4k3/8/2KR4/8/4n3/8 w - - 0 1" 4
+else
+    echo "malformed: worker-refusal  SKIPPED -- no 3-man corpus; run tests/tbfetch.sh"
     SKIP=$((SKIP+1))
 fi
 

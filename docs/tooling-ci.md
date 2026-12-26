@@ -38,7 +38,7 @@ subject it holds.
 | "no host dependency leaked into `engine/`" | `tests/depcheck.sh`, then `tests/linkcheck.sh`, then `tests/enginelink.sh` | each is blind where the next sees: includes miss a template edge, symbols miss an inline header body, the link misses what nothing calls | [architecture.md](architecture.md) |
 | "every source is built" | `tests/buildcoverage.sh` | a header no unit includes; whether the object reaches the binary at a given `ARCH` | [architecture.md](architecture.md) |
 | "the include set is minimal" | `tests/iwyu.sh` | a use behind another host's `#ifdef`; and in shim mode, any absolute verdict | [architecture.md](architecture.md) |
-| "a known-bad table is still refused" | `tests/malformed.sh` | a field nobody has broken yet | [tablebases.md](tablebases.md) |
+| "a known-bad table still stops the engine" | `tests/malformed.sh` | a field nobody has broken yet | [tablebases.md](tablebases.md) |
 | "the PV extension respects its array" | `tests/tbpv.py` | anything but the one seeded sequence over the one corpus | [tablebases.md](tablebases.md) |
 | "nothing NEW breaks it, at the stdin surface" | `tests/fuzz.py` | a correctly-read corrupt table; and the run's own budget bounds the claim | this page |
 | "nothing NEW breaks it, in the node body" | `tests/fuzzsearch.sh` | the same, and it registers no seam, so nothing a host would have supplied | [engine-search.md](engine-search.md) |
@@ -423,14 +423,15 @@ That is not a theory: a claim on the first probe's answer goes red about once ev
 iterations, every one of them a correct read of bytes the harness itself changed. **A property
 no implementation can satisfy is not a check, it is a scheduled false alarm.**
 
-So the first probe is the stimulus, judged on liveness alone, and the second reads an untouched
-table and is judged on whether it still hits it. What that leaves uncovered is worth stating
+So the first probe is the stimulus. It ends in a refusal -- exit 1 and a diagnostic naming the mutated
+file, which closes the iteration -- or in a move. The second reads an untouched table and is judged on
+whether it still hits it. What that leaves uncovered is worth stating
 rather than asserting away: **nothing in this tree can tell a correctly-read corrupt table from
 an incorrectly-read one**, and with no checksum in the format nothing can. What a corrupt table
 must not do is crash, hang, or contaminate a neighbour, and those three are what is checked.
 
 The reference is what makes these checkable at all: without it there is no way to tell a
-refused input from an accepted one that lies, because both leave the engine alive and both
+good answer from an accepted input that lies, because both leave the engine alive and both
 print a number. It also means a harness that cannot obtain its reference stops with a rig
 fault rather than reporting the whole run clean.
 
@@ -548,7 +549,7 @@ fetched it, since the PPA answers 503 for long stretches, and a cold cache retri
 install. Upstream's `egor-tensin/setup-gcc` step makes one `apt` attempt and does not check it, so a
 PPA 503 fails the job one step later. `sanitizers.yml`'s malformed-table job caches its 3-man
 corpus under the key `platformbattery.yml` uses, so the tablebase mirror is needed only on a
-cold cache: ten of `malformed.sh`'s fixtures are bytes of real tables, and the gate fails when
+cold cache: most of `malformed.sh`'s fixtures are bytes of real tables, and the gate fails when
 they cannot run. The Android jobs retry `sdkmanager`'s NDK install, which downloads from Google
 once and does not retry, and count it done only when the NDK's `clang` is there. Upstream's six
 cache saves -- Homebrew, `qemu-user`, matetrack's tables and the syzygy test data -- run only on
