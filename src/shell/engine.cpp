@@ -423,10 +423,9 @@ void Engine::resize_threads() {
 
     // ORDER: install BEFORE the pool is built, because threads.set constructs
     // every Worker and each one now binds a const Host& snapshotted below. A
-    // snapshot taken before these two registrations holds the inline
-    // parallel-for and the refusing worker set, and the Workers keep reading
-    // them for the life of the pool -- a search that runs, reports no workers
-    // and returns a plausible number.
+    // snapshot taken before the pool is registered holds the refusing worker
+    // set, and the Workers keep reading it for the life of the pool -- a search
+    // that runs, reports no workers and returns a plausible number.
     //
     // Registering here is safe because a seam's callbacks are invoked during a
     // SEARCH, never during construction: threads.set dispatches worker creation

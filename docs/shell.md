@@ -55,8 +55,8 @@ output through the `OutputSink` seam instead.
 ## The composition root
 
 `engine.cpp` is also where the engine's seams are filled. The engine declares each hook, this
-file fills it, and `host.cpp` takes **one const snapshot** of the filled set. The snapshot is
-the thing that travels: `SharedState` carries it as a `const Host&` and each `Worker` unpacks it
+file fills it, and `host.cpp` takes **one const snapshot** of the three a search reads: output,
+workers and tablebases. The snapshot is the thing that travels: `SharedState` carries it as a `const Host&` and each `Worker` unpacks it
 at construction. Nothing else in the shell writes a seam; the one other writer in `src/` is
 `HeadlessRunner::run` (`src/engine/search_go.cpp`), which registers its own worker set for the
 length of a multi-worker headless search and takes its own snapshot after it.
@@ -64,8 +64,8 @@ length of a multi-worker headless search and takes its own snapshot after it.
 **The shell takes the snapshot once, in `resize_threads`, and that is its only site.** It sits
 after the `set_parallel_for` and `set_worker_set` calls and before `threads.set` builds the Workers,
 because a Worker binds the snapshot for the life of the pool: taken one line earlier it would
-hold the inline parallel-for and the refusing worker set, and the search would run, report no
-workers and return a plausible number.
+hold the refusing worker set, and the search would run, report no workers and return a plausible
+number.
 
 **A seam's target can change afterwards without a new snapshot**, because what a `Host` holds is
 function pointers and a `ctx`, not the state behind them. `SyzygyPath`'s handler calls

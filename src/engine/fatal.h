@@ -26,7 +26,7 @@ namespace Stockfish {
 // What the engine does when it cannot continue, and the seam that lets a host
 // decide instead.
 //
-// This is the sixth seam and it is not shaped like the other five. Those route
+// It is not shaped like the other seams. Those route
 // a SERVICE the host provides; this routes a POLICY the engine was making on
 // the host's behalf -- ending the process. A host embedding the engine cannot
 // survive a failed Hash resize today: the engine calls exit() and the host's

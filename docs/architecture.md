@@ -73,7 +73,7 @@ where it is described.
 | `engine/score.h/.cpp` | the reported score, and the win-rate model (`win_rate_model`, `to_cp`) it is built from | [02](engine-search.md) |
 | `engine/hashing.h` | `hash_bytes`, arithmetic over bytes with no OS in it, so both zones can call it: the net's content hash from `engine/`, the shared-memory segment name from `platform/` | here |
 | `engine/arena.h`, `output_sink.h`, `tb_source.h`, `clock.h`, `parallel.h`, `worker_set.h`, `fatal.h` | the seams, catalogued below | here; [04](multithreading.md) for `parallel.h` and `worker_set.h`, [05](tablebases.md) for `tb_source.h`, [06](platform.md) for `arena.h` |
-| `engine/host.h`, `host.cpp` | `Host`, a snapshot of all seven registrations, and `current_host()` which takes one | here |
+| `engine/host.h`, `host.cpp` | `Host`, a snapshot of the three registrations a search reads -- output, workers, tablebases -- and `current_host()` which takes one | here |
 | `engine/compiler.h` | what the COMPILER provides, not what the machine hosts: `RESTRICT`, `prefetch`, `IsLittleEndian`, `sf_always_inline`, `stringify`. In `engine/` for the same reason as `hashing.h` -- every zone spells the compiler, only the host spells the OS | here |
 | `platform/memory.h/.cpp` | aligned and large-page allocation | [06](platform.md) |
 | `platform/numa.h/.cpp`, `numa_shared.h`, `shm.h`, `shm_unix.h` | NUMA topology, replication, cross-process sharing | [06](platform.md) |
@@ -418,10 +418,9 @@ declaration order and destruction follows it in reverse. The initialiser list de
 
 - **`Host host` is declared between them and assigned in `Engine::resize_threads`**, not in the
   constructor. `current_host()` copies whatever is registered when it runs, so the assignment
-  sits after `set_parallel_for` and `set_worker_set` and before `threads.set` builds the first
-  `Worker`. Snapshot earlier and every worker reads the inline parallel-for and the refusing
-  worker set for the life of the pool -- a search that runs, reports no workers and returns a
-  plausible number, with nothing to diagnose it.
+  sits after `set_worker_set` and before `threads.set` builds the first `Worker`. Snapshot earlier
+  and every worker reads the refusing worker set for the life of the pool -- a search that runs,
+  reports no workers and returns a plausible number, with nothing to diagnose it.
 
 Neither end is expressible in the initialiser list, which is why `src/shell/engine.h` is where
 the order is fixed and `src/shell/engine.cpp` says so rather than restating it.

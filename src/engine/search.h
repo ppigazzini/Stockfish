@@ -69,10 +69,10 @@ enum NodeType {
 
 class TranspositionTable;
 // Forward-declared, not included: every use of Host in this header is a
-// `const Host&` member, and a reference needs only the name. host.h pulls in all
-// seven seam headers, and this one is included by most of the engine -- so the
-// include would carry Position, RootMoves and std::function into translation
-// units that want none of them. The .cpp files that DEREFERENCE a Host include
+// `const Host&` member, and a reference needs only the name. host.h pulls in the
+// seam headers, and this one is included by most of the engine -- so the include
+// would carry Position, RootMoves and std::function into translation units that
+// want none of them. The .cpp files that DEREFERENCE a Host include
 // it themselves.
 struct Host;
 

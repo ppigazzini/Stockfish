@@ -176,9 +176,9 @@ class Engine {
     // holds nothing and the Workers are the reason this must outlive them.
     //
     // TAKEN AFTER THE SEAMS ARE REGISTERED. current_host() copies what is
-    // registered when it runs, so a Host built before ArenaInstallerTag would
-    // hold the fallback allocator and the refusing worker set -- a working
-    // engine giving a different answer, with nothing to diagnose it.
+    // registered when it runs, so a Host built before resize_threads registers the
+    // pool would hold the worker set that refuses -- a working engine giving a
+    // different answer, with nothing to diagnose it.
     Host                                              host;
     TranspositionTable                                tt;
     Eval::NNUE::EvalFile                              networkFile;

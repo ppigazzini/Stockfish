@@ -25,8 +25,7 @@ namespace Stockfish {
 // safe to call at any point after load -- including from a static initialiser,
 // which is the case the seams were shaped to survive.
 Host current_host() {
-    return Host{arena(),   output_sink(),           parallel_for(), worker_set(),
-                Tablebases::tb_source(), clock_source(), fatal_source()};
+    return Host{output_sink(), worker_set(), Tablebases::tb_source()};
 }
 
 }  // namespace Stockfish
