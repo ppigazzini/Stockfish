@@ -385,7 +385,7 @@ for f in tests/*.sh tests/*.py scripts/*.sh scripts/*.py; do
     [ -f "$f" ] || continue
     g=${f##*/}
     excused_gate "$g" && continue
-    if ! cut -f1 "$all_rows" | grep -qxF -- "$g"; then
+    if ! grep -qxF -- "$g" < <(cut -f1 "$all_rows"); then
         echo "  $f is in no page's gates table"
         missing=$((missing + 1))
     fi
@@ -394,7 +394,7 @@ done
 for e in "${NOT_A_GATE[@]}"; do
     g=${e%% *}
     [ -e "tests/$g" ] || [ -e "scripts/$g" ] || note "the not-a-gate list names $g, which the tree does not carry"
-    if cut -f1 "$all_rows" | grep -qxF -- "$g"; then
+    if grep -qxF -- "$g" < <(cut -f1 "$all_rows"); then
         note "$g is excused as not a gate and is in a gates table -- stale exemption"
     fi
 done

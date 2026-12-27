@@ -67,12 +67,12 @@ while IFS= read -r line; do
         note "$action is used with no @ref at all"
         continue
     fi
-    if printf '%s' "$at" | grep -qE '^[0-9a-f]{40}$'; then
+    if grep -qE '^[0-9a-f]{40}$' <<< "$at"; then
         echo "  BARE SHA   $where  $ref"
         note "$action names a bare commit; name its release tag and let the lockfile hold the commit"
         continue
     fi
-    if ! printf '%s' "$at" | grep -qE '^v[0-9]+\.[0-9]+(\.[0-9]+)?$'; then
+    if ! grep -qE '^v[0-9]+\.[0-9]+(\.[0-9]+)?$' <<< "$at"; then
         echo "  MOVING REF $where  $ref"
         note "$action names '$at', which moves with the next release; name the full release tag"
         continue

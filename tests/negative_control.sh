@@ -1268,7 +1268,7 @@ if selected depcheck-platform; then
         echo "  NOT DETECTED -- a new engine -> platform edge passed"; FAIL=$((FAIL+1))
     elif ! grep -q 'NEW      nnue_common.h -> memory.h' <<< "$out"; then
         echo "  NOT DETECTED -- red, but the platform rule did not name the edge"; FAIL=$((FAIL+1))
-    elif printf '%s' "$out" | sed -n '/new shell violations/,/^$/p' | grep -q 'NEW'; then
+    elif grep -q 'NEW' < <(sed -n '/new shell violations/,/^$/p' <<< "$out"); then
         # Both halves, the way the buildcoverage row does it. A single rule that
         # reddens for either zone is one check wearing two names, and it would
         # report a platform edge as a shell edge.

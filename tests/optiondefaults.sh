@@ -66,7 +66,7 @@ unmapped=0
 # to catch arriving before either side has a value to disagree about.
 while IFS=$'\t' read -r f _; do
     [ -n "$f" ] || continue
-    if ! printf '%s\n' "$MAP" | cut -f1 | grep -qx "$f"; then
+    if ! grep -qx "$f" < <(cut -f1 <<< "$MAP"); then
         echo "  UNMAPPED    $f -- in SearchOptions and assigned by no option"
         unmapped=$((unmapped+1))
     fi

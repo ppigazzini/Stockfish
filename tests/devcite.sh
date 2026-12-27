@@ -164,7 +164,7 @@ for p in "${PAGES[@]}"; do
         # the test is a DOUBLE-QUOTED run of at least ten characters -- long
         # enough that a stray quoted word cannot satisfy it and short enough to
         # accept a terse subject.
-        if ! grep -F -- "\`$s\`" "$p" | grep -qE '"[^"]{10,}"'; then
+        if ! grep -qE '"[^"]{10,}"' < <(grep -F -- "\`$s\`" "$p"); then
             echo "  $p  $s  cited with no subject beside it"
             missing=$((missing + 1))
         fi
