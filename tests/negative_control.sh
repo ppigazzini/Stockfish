@@ -692,7 +692,7 @@ if selected shellcheck; then
     printf '#!/bin/bash\nd=$1\nls $d\n' > tests/zzz_lint.sh
     chmod +x tests/zzz_lint.sh
     out=$(./tests/shellcheck.sh 2>&1); rc=$?
-    if [ "$rc" = 1 ] && printf '%s' "$out" | grep -q 'zzz_lint\.sh'; then
+    if [ "$rc" = 1 ] && grep -q 'zzz_lint\.sh' <<< "$out"; then
         echo "  ok, red (1)"; PASS=$((PASS+1))
     elif [ "$rc" = 2 ]; then
         echo "  SKIPPED -- shellcheck not available"
@@ -741,7 +741,7 @@ if selected devcite; then
             printf '# negative control\n\nCited: `%s` and nothing else.\n' \
                    "${ncsha:0:8}" > __DEV/zzz_negctl.md
             out=$(./tests/devcite.sh 2>&1); rc=$?
-            if [ "$rc" = 1 ] && printf '%s' "$out" | grep -q 'zzz_negctl\.md'; then
+            if [ "$rc" = 1 ] && grep -q 'zzz_negctl\.md' <<< "$out"; then
                 echo "  ok, red (1)"; PASS=$((PASS+1))
             else
                 echo "  NOT DETECTED -- devcite rc=$rc and did not name the page"
@@ -762,7 +762,7 @@ if selected devcite-placeholder; then
     if [ -d __DEV ]; then
         printf '# negative control\n\n| 1 | done | `SHA99` |\n' > __DEV/zzz_negctl2.md
         out=$(./tests/devcite.sh 2>&1); rc=$?
-        if [ "$rc" = 1 ] && printf '%s' "$out" | grep -q 'zzz_negctl2\.md'; then
+        if [ "$rc" = 1 ] && grep -q 'zzz_negctl2\.md' <<< "$out"; then
             echo "  ok, red (1)"; PASS=$((PASS+1))
         else
             echo "  NOT DETECTED -- devcite rc=$rc and did not name the page"
@@ -783,7 +783,7 @@ if selected devcite-fence; then
         # the line-oriented checks above it.
         printf '# negative control\n\n```sh\necho unterminated\n' > __DEV/zzz_negctl3.md
         out=$(./tests/devcite.sh 2>&1); rc=$?
-        if [ "$rc" = 1 ] && printf '%s' "$out" | grep -q 'zzz_negctl3\.md'; then
+        if [ "$rc" = 1 ] && grep -q 'zzz_negctl3\.md' <<< "$out"; then
             echo "  ok, red (1)"; PASS=$((PASS+1))
         else
             echo "  NOT DETECTED -- devcite rc=$rc and did not name the page"
@@ -1266,7 +1266,7 @@ if selected depcheck-platform; then
     out=$(./tests/depcheck.sh 2>&1); drc=$?
     if [ "$drc" = 0 ]; then
         echo "  NOT DETECTED -- a new engine -> platform edge passed"; FAIL=$((FAIL+1))
-    elif ! printf '%s' "$out" | grep -q 'NEW      nnue_common.h -> memory.h'; then
+    elif ! grep -q 'NEW      nnue_common.h -> memory.h' <<< "$out"; then
         echo "  NOT DETECTED -- red, but the platform rule did not name the edge"; FAIL=$((FAIL+1))
     elif printf '%s' "$out" | sed -n '/new shell violations/,/^$/p' | grep -q 'NEW'; then
         # Both halves, the way the buildcoverage row does it. A single rule that
@@ -1316,7 +1316,7 @@ if selected zone-ambiguous; then
     out=$(./tests/depcheck.sh 2>&1); drc=$?
     if [ "$drc" = 0 ]; then
         echo "  NOT DETECTED -- an ambiguous stem passed"; FAIL=$((FAIL+1))
-    elif ! printf '%s' "$out" | grep -q 'AMBIGUOUS   score'; then
+    elif ! grep -q 'AMBIGUOUS   score' <<< "$out"; then
         echo "  NOT DETECTED -- red, but not for the ambiguity"; FAIL=$((FAIL+1))
     elif ./tests/buildcoverage.sh >/dev/null 2>&1; then
         echo "  ok, red (1) on depcheck, buildcoverage green -- a header, so no object collides"
@@ -2233,9 +2233,9 @@ cat >/dev/null
 for _ in 1 2 3 4 5; do echo "bestmove a1a1"; done
 exit 0'
         out=$(EXE="$NCSTUB/norig" ./tests/fuzz.py --seconds 1 --harness tb 2>&1)
-        if printf '%s' "$out" | grep -q 'RIG FAULT'; then
+        if grep -q 'RIG FAULT' <<< "$out"; then
             echo "  ok, red (1)"; PASS=$((PASS+1))
-        elif printf '%s' "$out" | grep -q 'FINDING'; then
+        elif grep -q 'FINDING' <<< "$out"; then
             echo "  NOT DETECTED -- a dead rig was reported as a defect"; FAIL=$((FAIL+1))
         else
             echo "  NOT DETECTED -- a dead rig ran clean"; FAIL=$((FAIL+1))
@@ -2307,9 +2307,9 @@ while IFS= read -r line; do
     esac
 done'
         out=$(EXE="$NCSTUB/verdict" ./tests/fuzz.py --seconds 1 --harness tb 2>&1)
-        if printf '%s' "$out" | grep -q 'unprobed'; then
+        if grep -q 'unprobed' <<< "$out"; then
             echo "  ok, red (1)"; PASS=$((PASS+1))
-        elif printf '%s' "$out" | grep -q 'RIG FAULT'; then
+        elif grep -q 'RIG FAULT' <<< "$out"; then
             echo "  NOT DETECTED -- the reference run itself was refused"; FAIL=$((FAIL+1))
         else
             echo "  NOT DETECTED -- a corrupt table reaching another's mapping ran clean"; FAIL=$((FAIL+1))

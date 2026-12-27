@@ -150,7 +150,7 @@ if [ -d "$INTERNAL" ]; then
         b=${f##*/}
         # A basename the tree also tracks cannot be attributed to the working
         # area, so searching for it would report the tracked file instead.
-        printf '%s\n' "$tracked_bases" | grep -qxF -- "$b" && continue
+        grep -qxF -- "$b" <<< "$tracked_bases" && continue
         needles+=("$b")
     done
     mode="directory name and $(( ${#needles[@]} - 1 )) basename(s) under $INTERNAL/"

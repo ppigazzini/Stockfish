@@ -126,7 +126,7 @@ for w in .github/workflows/*.yml; do
         echo "  $(basename "$w"): $want job(s) with runs-on, $have with timeout-minutes"
         gaps=$((gaps + 1))
     fi
-    if ! printf '%s\n' "$body" | grep -qE '^permissions:'; then
+    if ! grep -qE '^permissions:' <<< "$body"; then
         echo "  $(basename "$w"): no workflow-level permissions block"
         gaps=$((gaps + 1))
     fi
