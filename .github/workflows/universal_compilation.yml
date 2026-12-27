@@ -86,7 +86,7 @@ jobs:
 
       - name: Upload artifact for (pre)-release
         if: inputs.publish
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: linux x86-64-universal
           path: |
@@ -108,7 +108,7 @@ jobs:
           fetch-depth: 0
 
       - name: Setup msys and install required packages
-        uses: msys2/setup-msys2@v2.33.0
+        uses: msys2/setup-msys2@v2.35.0
         with:
           msystem: mingw64
           install: mingw-w64-x86_64-gcc make git zip
@@ -158,7 +158,7 @@ jobs:
 
       - name: Upload artifact for (pre)-release
         if: inputs.publish
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: windows x86-64-universal
           path: |
@@ -232,7 +232,7 @@ jobs:
 
       - name: Upload artifact for (pre)-release
         if: inputs.publish
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: linux arm64-universal
           path: |
@@ -254,7 +254,7 @@ jobs:
           fetch-depth: 0
 
       - name: Setup msys and install required packages
-        uses: msys2/setup-msys2@v2.33.0
+        uses: msys2/setup-msys2@v2.35.0
         with:
           msystem: clangarm64
           install: mingw-w64-clang-aarch64-clang make git zip
@@ -293,7 +293,7 @@ jobs:
 
       - name: Upload artifact for (pre)-release
         if: inputs.publish
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: windows arm64-universal
           path: |
@@ -352,7 +352,7 @@ jobs:
 
       - name: Upload artifact for (pre)-release
         if: inputs.publish
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: macos universal
           path: |
@@ -454,7 +454,7 @@ jobs:
 
       - name: Upload artifact for (pre)-release
         if: inputs.publish
-        uses: actions/upload-artifact@v7.0.1
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: linux riscv64-universal
           path: |

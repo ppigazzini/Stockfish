@@ -115,14 +115,14 @@ jobs:
       # the token runs its online audits beside the static ones; .github/zizmor.yml
       # names the findings this tree keeps and why. The version is pinned, as
       # ../valgebra pins it, so a zizmor release cannot redden an unchanged tree.
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
-          version: "0.13.9"
+          version: "0.13.12"
           enable-cache: false
       - name: Workflow audit (zizmor)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: uvx zizmor==1.33.0 .github/
+        run: uvx zizmor==1.33.1 .github/
 
       # Reads the commit record, so it needs the full history the checkout above
       # already fetches. It is what says the anchor the architecture lanes read is

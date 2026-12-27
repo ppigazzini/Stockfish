@@ -228,7 +228,7 @@ jobs:
 
       - name: Setup msys and install required packages
         if: runner.os == 'Windows'
-        uses: msys2/setup-msys2@v2.33.0
+        uses: msys2/setup-msys2@v2.35.0
         with:
           msystem: ${{ matrix.config.msys_sys }}
           install: mingw-w64-${{ matrix.config.msys_env }} make git expect

@@ -523,7 +523,7 @@ Both umbrellas fail fast, in the order upstream's `08e3ce59c` "speedup CI" gives
 tree that does not build or include cleanly stops in minutes. `docs.yml` and the negative
 control read the tree and start at once.
 
-**`docs.yml` also audits the workflows themselves** with `uvx zizmor==1.33.0 .github/`: template
+**`docs.yml` also audits the workflows themselves** with `uvx zizmor==1.33.1 .github/`: template
 injection, persisted credentials, over-broad permissions, unpinned actions and dangerous
 triggers, reading the lockfile so a tag it locks counts as pinned, with the job token for the
 online audits. No dispatch input and no step output is spliced into a `run:` script -- each reaches

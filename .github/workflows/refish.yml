@@ -170,9 +170,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh extension install github/gh-actions-lock --pin v0.5.1
       # The environment the Site workflow runs the site gate in, from the lock.
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
-          version: "0.13.9"
+          version: "0.13.12"
           python-version: "3.12"
           enable-cache: false
       - name: Install the docs group
