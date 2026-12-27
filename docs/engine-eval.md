@@ -56,15 +56,25 @@ Everything is integer arithmetic. `nnue_common.h` fixes the types -- `BiasType =
 than floating point. That is what makes the forward pass affordable at every leaf.
 
 **Every feature-transformer weight row is `i8` and the accumulator is `i16`**, so a row is
-widened as it is added. On x86 with SSSE3 or better the widening is paid once per TWO rows:
-`apply_feature_pair` in `nnue_accumulator.cpp` interleaves the bytes of two rows with an
-unpack and sums each pair with one `maddubs` against a vector of ones, which is one shuffle
-where a sign extension per row was two. `apply_combined_features` pairs the rows of each sign
-within a feature set and, when the piece-square rows are odd in number, pairs the last of them
-with the first threat or pawn-pair row, so at most one row per sign is widened alone. `simd.h` defines `USE_PAIRED_WIDENING_ADD`
-where the kernel applies. There the rows stay in file order: the unpack undoes exactly the block
-order `packus` needs, so `FeatureTransformer::permute_weights` moves only the biases, and moves
-the rows too only where the kernel does not apply.
+widened as it is added. One function does it for every kind of update, `update_accumulator` in
+`nnue_accumulator.cpp`. The feature sets push the address of each changed row into a `RowLists`:
+the rows to subtract grow down from the middle of one array and the rows to add grow up, so the
+function reads one run of addresses with the subtracted rows first. A push writes its row before it
+knows whether the feature exists and moves the end only if it does, which is why the array is one
+entry longer than its two halves.
+
+On x86 with SSSE3 or better the widening is paid once per TWO rows: `apply_feature_pair` interleaves
+the bytes of two rows of one sign with an unpack and sums each pair with one `maddubs` against a
+vector of ones, which is one shuffle where a sign extension per row was two. An odd row to subtract
+makes a pair with the first row to add in `apply_feature_diff`, so at most one row of an update is
+widened alone. `simd.h` defines `USE_PAIRED_WIDENING_ADD` where the kernel applies. There the rows
+stay in file order: the unpack undoes exactly the block order `packus` needs, so
+`FeatureTransformer::permute_weights` moves only the biases, and moves the rows too only where the
+kernel does not apply.
+
+Upstream stores the rows with an offset of 128 instead, which lets one `maddubs` take two rows of any
+signs. Adding the offset rewrites every weight while the net loads, and that is a sixth more startup
+work than this branch does.
 
 **There is one weight set after the transformer per stored layer stack.** `Network` holds
 `NetworkArchitecture network[LayerStacks]`, and `Network::layer_stack` picks one in two steps. It

@@ -923,8 +923,8 @@ patterns, and this tree's evidence reaches past it: software prefetch has been b
 four separate times here, every time on an index- or hash-addressed lookup -- feature weight
 rows, continuation rows, the transposition table -- which is the case the manual does not cover,
 and twice with the miss counter moving the *wrong* way. Treat "add a prefetch" as refuted unless
-the mechanism is one none of those four had. One such mechanism is in the tree: `prefetch_row` asks
-for a feature row while the index lists are still being built, so the rest of that work is its lead
+the mechanism is one none of those four had. One such mechanism is in the tree: `push_changed` asks
+for a feature row while the list of rows is still being built, so the rest of that work is its lead
 time, and only for rows being added, because a row being removed was read when it was added. The
 rule says nothing about removing a prefetch already in the tree, such as `Worker::do_move`'s
 `tt.get_cluster` one: all four were measured with it in place.

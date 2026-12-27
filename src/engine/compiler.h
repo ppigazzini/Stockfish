@@ -53,6 +53,14 @@
     #define UNROLLED_FOR(...) for (__VA_ARGS__)
 #endif
 
+// A `for` of a few iterations inside a hot loop. src/Makefile passes -funroll-loops, and GCC then
+// computes the remainder again each time the loop is entered. Clang needs no such request.
+#if defined(__GNUC__) && !defined(__clang__)
+    #define ROLLED_FOR(...) _Pragma("GCC unroll 1") for (__VA_ARGS__)
+#else
+    #define ROLLED_FOR(...) for (__VA_ARGS__)
+#endif
+
 namespace Stockfish {
 
 // True if and only if the machine RUNNING this binary is little-endian: the
@@ -136,11 +144,14 @@ void prefetch(const void* addr) {
 // this is the compiler header.
 #if defined(__GNUC__)
     #define sf_always_inline inline __attribute__((always_inline))
+    #define sf_never_inline __attribute__((noinline))
 #elif defined(_MSC_VER)
     #define sf_always_inline __forceinline
+    #define sf_never_inline __declspec(noinline)
 #else
     // plain inline for other compilers
     #define sf_always_inline inline
+    #define sf_never_inline
 #endif
 
 // The cold-path attribute, here for the same reason sf_always_inline is. A

@@ -37,12 +37,11 @@
 # the component means the same work under either compiler.
 #
 # Some collapses cannot be repaired by a regex, because the symbol is gone from
-# the profile entirely, and WHICH ones collapse is per TIER, not per compiler.
-# Under clang at sse41 `update_accumulator_incremental` and
-# `update_accumulator_refresh_cache` fold away while `apply_combined` survives;
-# at avx2 `apply_combined` and `attacks_bb` fold away while
-# `update_accumulator_incremental` survives. `partial_insertion_sort` folds into
-# `MovePicker` and the correction-history helpers into their callers at both.
+# the profile entirely. Under clang, at sse41 and at avx2 alike,
+# `update_accumulator_incremental` and `update_accumulator_refresh_cache` fold
+# away while `update_accumulator` survives. `partial_insertion_sort` folds into
+# `MovePicker`, and `attacks_bb` and the correction-history helpers into their
+# callers.
 # Those rows report MATCHED NOTHING there and their cost sits in the neighbouring
 # row that did match -- compare the group, not the row, on a clang profile.
 
@@ -57,7 +56,7 @@ zeroing (memset)	__memset_
 copying (memcpy)	__memcpy_|__memmove_
 
 # -- NNUE: the evaluation spine --
-NNUE accumulator apply	apply_combined
+NNUE accumulator apply	update_accumulator\(
 NNUE incremental update	update_accumulator_incremental
 NNUE refresh cache	update_accumulator_refresh_cache
 # `Eval::evaluate` is the free function wrapping the network call, and it survives as
@@ -73,7 +72,7 @@ NNUE accumulator stack	AccumulatorStack::|AccumulatorCaches::
 # inline them into NNUE::Network::evaluate, so they cannot be separated from it
 # and a row for them would report MATCHED NOTHING forever -- which trains a
 # reader to ignore that diagnostic. Their cost is inside `NNUE network evaluate`.
-NNUE feature transform	FeatureTransformer|K32H3|FullThreats|PP_3Wide|append_active_indices
+NNUE feature transform	FeatureTransformer|K32H3|FullThreats|PP_3Wide|list_active_rows
 
 # -- search: the alpha-beta spine --
 search node	Worker::search<

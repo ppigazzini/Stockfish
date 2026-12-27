@@ -45,7 +45,7 @@
 // ATTRIBUTE, neither of which leaves an AST node for IWYU to attribute a use
 // to. It asks for this header on a tier where the SIMD branches are compiled
 // and asks to drop it on one where they are not, and the second answer is the
-// wrong one -- apply_features carries the macro whatever the tier. Same
+// wrong one -- load_tile carries the macro whatever the tier. Same
 // reason engine/attacks.h keeps compiler.h.
 
 namespace Stockfish::Eval::NNUE {
@@ -54,23 +54,13 @@ using namespace SIMD;
 
 namespace {
 
-// Pinned inline wherever k32h3.h pins the feature builders it calls, which is
-// gcc only: folding the builders in makes THIS function bigger, and an inliner
-// left to weigh the two placements apart reads them as two decisions when they
-// are one. On clang the builders are out of line, and so is this decision.
-#if defined(__GNUC__) && !defined(__clang__)
-    #define SF_INCREMENTAL_INLINE sf_always_inline
-#else
-    #define SF_INCREMENTAL_INLINE
-#endif
-
 template<bool Forward>
-SF_INCREMENTAL_INLINE void update_accumulator_incremental(Color                     perspective,
-                                                     const FeatureTransformer& featureTransformer,
-                                                     const Square              ksq,
-                                                     int                       psqBlock,
-                                                     AccumulatorState&         target_state,
-                                                     const AccumulatorState&   computed);
+void update_accumulator_incremental(Color                     perspective,
+                                    const FeatureTransformer& featureTransformer,
+                                    const Square              ksq,
+                                    int                       psqBlock,
+                                    AccumulatorState&         target_state,
+                                    const AccumulatorState&   computed);
 
 void update_accumulator_incremental_both(const FeatureTransformer& featureTransformer,
                                          Square                    white_ksq,
@@ -280,11 +270,11 @@ constexpr IndexType Dimensions = FeatureTransformer::OutputDimensions;
 
 // Check the relation that makes all three accumulator folds legal: the
 // accumulator is the bias vector plus one weight row per active feature, summed
-// in the free abelian group whose inverse is the `sign` template parameter of
-// apply_features. The incremental fold, the Finny
-// refresh and the hybrid king move each produce that value by a different
-// route, and every other assert in this file compares a `computed` flag or the
-// shape of a DirtyPiece -- none compares a value.
+// in the free abelian group whose inverse is the sign update_accumulator gives a
+// row. The incremental fold, the Finny refresh and the hybrid king move each
+// produce that value by a different route, and every other assert in this file
+// compares a `computed` flag or the shape of a DirtyPiece -- none compares a
+// value.
 //
 // Nothing else in the tree relates the three. `signature.sh` is a golden node
 // count: it says a number moved, not which fold moved it, and a fold that
@@ -325,15 +315,15 @@ thread_local u32 lawCounter = 0;
 // the same way, so lane j reads byte j. With it the rows stay in file order,
 // because the unpack in apply_feature_pair is the inverse of the packus step:
 // lane j reads the byte PackusEpi16Order names for its block.
-IndexType law_row_byte(IndexType j) {
-#if defined(USE_PAIRED_WIDENING_ADD)
+i8 law_weight(const i8* row, IndexType j) {
+    #if defined(USE_PAIRED_WIDENING_ADD)
     constexpr auto&     Order = FeatureTransformer::PackusEpi16Order;
     constexpr IndexType Chunk = 8 * IndexType(Order.size());
     const IndexType     block = (j % Chunk) / 8;
-    return j - j % Chunk + 8 * IndexType(Order[block]) + j % 8;
-#else
-    return j;
-#endif
+    return row[j - j % Chunk + 8 * IndexType(Order[block]) + j % 8];
+    #else
+    return row[j];
+    #endif
 }
 
 // Sum the bias and the psq row of every occupied square at coordinate j.
@@ -356,7 +346,7 @@ u16 law_psq_sum(const FeatureTransformer&           featureTransformer,
         const Square    sq  = pop_lsb(occupied);
         const IndexType row = PSQFeatureSet::make_index(perspective, sq, pieces[sq], ksq);
 
-        acc = u16(acc + u16(psqWeights[row * Dimensions + law_row_byte(j)]));
+        acc = u16(acc + u16(law_weight(&psqWeights[row * Dimensions], j)));
     }
 
     return acc;
@@ -388,16 +378,16 @@ bool accumulator_law_holds(const Position&           pos,
         const Square ksq      = pos.square<KING>(perspective);
         const int    psqBlock = PSQFeatureSet::block(pos, perspective);
 
-        u16 acc = law_psq_sum(featureTransformer, pos.piece_array(), pos.pieces(), perspective,
-                              ksq, psqBlock, j);
+        u16 acc = law_psq_sum(featureTransformer, pos.piece_array(), pos.pieces(), perspective, ksq,
+                              psqBlock, j);
 
-        ThreatFeatureSet::IndexList active;
-        ThreatFeatureSet::append_active_indices(perspective, pos, active);
-        PairFeatureSet::append_active_indices(perspective, pos, active);
+        const auto* thrWeights = featureTransformer.threatAndPpWeights.data();
+        RowLists    lists;
+        ThreatFeatureSet::list_active_rows(perspective, pos, thrWeights, lists);
+        PairFeatureSet::list_active_rows(perspective, pos, thrWeights, lists);
 
-        for (const IndexType row : active)
-            acc = u16(
-              acc + u16(featureTransformer.threatAndPpWeights[row * Dimensions + law_row_byte(j)]));
+        for (const i8** row = lists.removed; row != lists.added; ++row)
+            acc = u16(acc + u16(law_weight(*row, j)));
 
         if (u16(state.accumulation[perspective][j]) != acc)
             return false;
@@ -443,18 +433,6 @@ sf_always_inline void store_tile(IndexType j, i16* dest, Tile acc) {
 }
 
 sf_always_inline void increment_index(IndexType& j) { j += __riscv_vsetvl_e16m8(Dimensions - j); }
-
-template<int sign>
-sf_always_inline Tile apply(IndexType j, Tile acc, const i16* data) {
-    static_assert(sign == +1 || sign == -1);
-    usize      vl       = __riscv_vsetvl_e16m8(Dimensions - j);
-    vint16m8_t data_vec = __riscv_vle16_v_i16m8(data, vl);
-    if constexpr (sign == +1)
-        acc = __riscv_vadd_vv_i16m8(acc, data_vec, vl);
-    else
-        acc = __riscv_vsub_vv_i16m8(acc, data_vec, vl);
-    return acc;
-}
 
 template<int sign>
 sf_always_inline Tile apply_feature_single(IndexType j, Tile acc, const i8* data) {
@@ -527,17 +505,6 @@ sf_always_inline void store_tile(IndexType j, i16* dest, Tile acc) {
 }
 
 sf_always_inline void increment_index(IndexType& j) { j += Tiling::TileHeight; }
-
-template<int sign>
-sf_always_inline Tile apply([[maybe_unused]] IndexType j, Tile acc, const i16* data) {
-    const auto* column = reinterpret_cast<const vec_t*>(data);
-    UNROLLED_FOR (IndexType k = 0; k < Tiling::NumRegs; ++k)
-        if constexpr (sign == +1)
-            acc[k] = vec_add_16(acc[k], column[k]);
-        else
-            acc[k] = vec_sub_16(acc[k], column[k]);
-    return acc;
-}
 
 // The tile loops below walk all changed weight rows together, one tile at a time,
 // and the hardware prefetcher doesn't keep up with that many rows. Prefetch the
@@ -683,305 +650,98 @@ sf_always_inline Tile apply_feature_diff(Tile acc, const i8* add, const i8* sub)
 
 #endif
 
-// The weight-table base already includes the tile offset.
-template<int sign>
-sf_always_inline Tile
-apply_features(IndexType j, Tile acc, const u16* indices, int count, const i8* weights) {
-    static_assert(sign == +1 || sign == -1);
-    int i = 0;
+constexpr int MaxRows = RowLists::MaxRows;
+
+static_assert(MaxRows
+              == PSQFeatureSet::MaxActiveDimensions + ThreatFeatureSet::MaxActiveDimensions);
+static_assert(RowLists::RowSize == Dimensions);
+
+// All changes of accumulators go through this one function: its code is large, and there is
+// nothing to gain from copies for the different kinds of updates, which would push each other and
+// the rest of the search out of the instruction cache.
+sf_never_inline void update_accumulator(const i16* from, i16* to, const RowLists& lists) {
+    // First the rows to subtract, then those to add
+    const i8* const* const removed = lists.removed;
+    const i8* const* const added   = &lists.rows[MaxRows];
+    const i8* const* const end     = lists.added;
+
 #if defined(USE_PAIRED_WIDENING_ADD)
-    for (; i + 1 < count; i += 2)
-        acc = apply_feature_pair<sign>(acc, &weights[usize(indices[i]) * Dimensions],
-                                       &weights[usize(indices[i + 1]) * Dimensions]);
-#endif
-    for (; i < count; ++i)
-        acc = apply_feature_single<sign>(j, acc, &weights[usize(indices[i]) * Dimensions]);
-    return acc;
-}
-
-// Applies one sign's psq and threat/pp rows. With paired widening, an odd row is held back
-// in `odd` so it can be combined with the other sign's odd row.
-template<int sign, typename PsqRows>
-sf_always_inline Tile apply_features_but_odd(IndexType                 j,
-                                             Tile                      acc,
-                                             const PsqRows&            psq,
-                                             const u16*                thr,
-                                             int                       thrCount,
-                                             const FeatureTransformer& ft,
-                                             const WeightType*         psqBase,
-                                             const i8*&                odd) {
-    const auto* thrWeights = &ft.threatAndPpWeights[j];
-    const int   psqCount   = int(psq.size());
-    const auto  psqRow     = [&](int i) {
-        if constexpr (std::is_same_v<PsqRows, PSQFeatureSet::IndexList>)
-            return &psqBase[usize(psq[i]) * Dimensions + j];
-        else
-            return psq[i] + j;
-    };
-    odd   = nullptr;
-    int i = 0;
-#if defined(USE_PAIRED_WIDENING_ADD)
-    for (; i + 1 < psqCount; i += 2)
-        acc = apply_feature_pair<sign>(acc, psqRow(i), psqRow(i + 1));
-
-    // Pair the odd psq row with the first threat/pp row of the same sign, if any.
-    if (i < psqCount)
-    {
-        if (thrCount == 0)
-        {
-            odd = psqRow(i);
-            return acc;
-        }
-        acc = apply_feature_pair<sign>(acc, psqRow(i), &thrWeights[usize(thr[0]) * Dimensions]);
-        ++thr;
-        --thrCount;
-    }
-
-    if (thrCount % 2 != 0)
-        odd = &thrWeights[usize(thr[--thrCount]) * Dimensions];
-#else
-    for (; i < psqCount; ++i)
-        acc = apply_feature_single<sign>(j, acc, psqRow(i));
-#endif
-    return apply_features<sign>(j, acc, thr, thrCount, thrWeights);
-}
-
-sf_always_inline Tile apply_odd_features(IndexType j,
-                                         Tile      acc,
-                                         const i8* removed,
-                                         const i8* added) {
-#if defined(USE_PAIRED_WIDENING_ADD)
-    if (removed && added)
-        return apply_feature_diff(acc, added, removed);
-#endif
-    if (removed)
-        acc = apply_feature_single<-1>(j, acc, removed);
-    if (added)
-        acc = apply_feature_single<+1>(j, acc, added);
-    return acc;
-}
-
-sf_always_inline Tile apply_psq_features(IndexType                       j,
-                                         Tile                            acc,
-                                         const PSQFeatureSet::IndexList& removed,
-                                         const PSQFeatureSet::IndexList& added,
-                                         const FeatureTransformer&       ft,
-                                         const WeightType*               psqWeights) {
-    const i8 *oddRemoved, *oddAdded;
-    acc = apply_features_but_odd<-1>(j, acc, removed, nullptr, 0, ft, psqWeights, oddRemoved);
-    acc = apply_features_but_odd<+1>(j, acc, added, nullptr, 0, ft, psqWeights, oddAdded);
-    return apply_odd_features(j, acc, oddRemoved, oddAdded);
-}
-
-template<int sign>
-sf_always_inline Tile apply_threat_features(IndexType                          j,
-                                            Tile                               acc,
-                                            const ThreatFeatureSet::IndexList& list,
-                                            const FeatureTransformer&          ft) {
-    return apply_features<sign>(j, acc, list.begin(), list.ssize(), &ft.threatAndPpWeights[j]);
-}
-
-template<typename PsqRemoved, typename PsqAdded>
-sf_always_inline Tile apply_combined_features(IndexType                          j,
-                                              Tile                               acc,
-                                              const PsqRemoved&                  psqRemoved,
-                                              const ThreatFeatureSet::IndexList& thrRemoved,
-                                              const PsqAdded&                    psqAdded,
-                                              const ThreatFeatureSet::IndexList& thrAdded,
-                                              const FeatureTransformer&          ft,
-                                              const WeightType*                  psqBase) {
-    const i8 *oddRemoved, *oddAdded;
-    acc = apply_features_but_odd<-1>(j, acc, psqRemoved, thrRemoved.begin(), thrRemoved.ssize(), ft,
-                                     psqBase, oddRemoved);
-    acc = apply_features_but_odd<+1>(j, acc, psqAdded, thrAdded.begin(), thrAdded.ssize(), ft,
-                                     psqBase, oddAdded);
-    return apply_odd_features(j, acc, oddRemoved, oddAdded);
-}
-
-// gcc gets the four index lists as ONE object. Eight reference arguments do not fit the six
-// the ABI passes in registers, so the two threat lists travelled on the stack and the callee
-// needed a frame pointer to reach them. One base register and a displacement per list gives
-// that back.
-//
-// clang must not be given it, and is not. apply_combined is inlined into both updaters there,
-// so no argument travels anywhere and there is nothing to win -- and grouping the lists puts
-// an aggregate containing arrays where four separate objects were, which stops clang
-// promoting their four `size_` fields. The zone -- AccumulatorStack::evaluate, evaluate_side
-// and update_accumulator_incremental -- reads 158,052,593 Ir at `bench 16 1 6`, clang -O3
-// avx2, and 158,955,135 with the lists grouped, +0.571%; whole-search it is +0.1901% at -O3
-// and +0.6758% under PGO. Grouping only added with removed, two objects instead of one,
-// costs 158,922,544 -- the same, so it is the aggregate and not its size.
-//
-// The #else branch expands to the four separate lists. The macros carry their own
-// semicolons where they stand for a declaration, because a trailing one at the use site
-// would be a token that branch does not have.
-#if defined(__GNUC__) && !defined(__clang__)
-
-struct ChangedFeatures {
-    PSQFeatureSet::IndexList    psqAdded, psqRemoved;
-    ThreatFeatureSet::IndexList thrAdded, thrRemoved;
-};
-
-    #define SF_CHANGED_PARAMS const ChangedFeatures& changed
-    #define SF_CHANGED_UNPACK \
-        [[maybe_unused]] const auto& psqAdded   = changed.psqAdded; \
-        [[maybe_unused]] const auto& psqRemoved = changed.psqRemoved; \
-        [[maybe_unused]] const auto& thrAdded   = changed.thrAdded; \
-        [[maybe_unused]] const auto& thrRemoved = changed.thrRemoved;
-    #define SF_CHANGED_DECL \
-        ChangedFeatures changed; \
-        auto& psqRemoved = changed.psqRemoved; \
-        auto& psqAdded   = changed.psqAdded; \
-        auto& thrRemoved = changed.thrRemoved; \
-        auto& thrAdded   = changed.thrAdded;
-    #define SF_CHANGED_ARGS changed
-
-    #define SF_CHANGED_DECL_BOTH ChangedFeatures changed[COLOR_NB];
-    #define SF_PSQ_REMOVED(c) changed[c].psqRemoved
-    #define SF_PSQ_ADDED(c) changed[c].psqAdded
-    #define SF_THR_REMOVED(c) changed[c].thrRemoved
-    #define SF_THR_ADDED(c) changed[c].thrAdded
-    #define SF_CHANGED_ARGS_BOTH(c) changed[c]
-#else
-    #define SF_CHANGED_PARAMS \
-        const PSQFeatureSet::IndexList& psqAdded, const PSQFeatureSet::IndexList& psqRemoved, \
-        const ThreatFeatureSet::IndexList& thrAdded, const ThreatFeatureSet::IndexList& thrRemoved
-    #define SF_CHANGED_UNPACK
-    #define SF_CHANGED_DECL \
-        PSQFeatureSet::IndexList psqRemoved, psqAdded; \
-        ThreatFeatureSet::IndexList thrRemoved, thrAdded;
-    #define SF_CHANGED_ARGS psqAdded, psqRemoved, thrAdded, thrRemoved
-
-    #define SF_CHANGED_DECL_BOTH \
-        PSQFeatureSet::IndexList psq_removed[COLOR_NB], psq_added[COLOR_NB]; \
-        ThreatFeatureSet::IndexList thr_removed[COLOR_NB], thr_added[COLOR_NB];
-    #define SF_PSQ_REMOVED(c) psq_removed[c]
-    #define SF_PSQ_ADDED(c) psq_added[c]
-    #define SF_THR_REMOVED(c) thr_removed[c]
-    #define SF_THR_ADDED(c) thr_added[c]
-    #define SF_CHANGED_ARGS_BOTH(c) \
-        SF_PSQ_ADDED(c), SF_PSQ_REMOVED(c), SF_THR_ADDED(c), SF_THR_REMOVED(c)
+    // The odd row to subtract makes a pair with the first one to add
+    const usize            oddRemoved   = usize(added - removed) % 2;
+    const bool             mixed        = oddRemoved != 0 && added != end;
+    const i8* const* const removedPairs = added - oddRemoved;
+    const i8* const* const addedPairs   = end - usize(end - added - mixed) % 2;
 #endif
 
-template<int RemovedCount, int AddedCount>
-void apply_combined(Color                     perspective,
-                    const FeatureTransformer& featureTransformer,
-                    const AccumulatorState&   from,
-                    AccumulatorState&         to,
-                    SF_CHANGED_PARAMS,
-                    const WeightType* psqWeights) {
-    SF_CHANGED_UNPACK
-
-    static_assert(RemovedCount == 1 || RemovedCount == 2);
-    static_assert(AddedCount == 1 || AddedCount == 2);
-
-    const auto& fromAcc = from.accumulation[perspective];
-    auto&       toAcc   = to.accumulation[perspective];
-
-    std::array<const i8*, RemovedCount> removedWeights;
-    std::array<const i8*, AddedCount>   addedWeights;
-    for (int i = 0; i < RemovedCount; ++i)
-        removedWeights[i] = &psqWeights[usize(psqRemoved[i]) * Dimensions];
-    for (int i = 0; i < AddedCount; ++i)
-        addedWeights[i] = &psqWeights[usize(psqAdded[i]) * Dimensions];
-
+    // AVX-512 has only two tiles. Unrolled, their offsets are constants, for which GCC otherwise
+    // needs five registers and the stack.
+#if defined(USE_AVX512) && defined(__GNUC__) && !defined(__clang__)
+    #pragma GCC unroll 2
+#endif
     for (IndexType j = 0; j < Dimensions; increment_index(j))
     {
-        Tile acc = load_tile(j, fromAcc.data());
+        Tile             acc = load_tile(j, from);
+        const i8* const* row = removed;
 
-        acc = apply_combined_features(j, acc, removedWeights, thrRemoved, addedWeights, thrAdded,
-                                      featureTransformer, psqWeights);
+#if defined(USE_PAIRED_WIDENING_ADD)
+        ROLLED_FOR (; row != removedPairs; row += 2)
+            acc = apply_feature_pair<-1>(acc, row[0] + j, row[1] + j);
 
-        store_tile(j, toAcc.data(), acc);
+        if (mixed)
+        {
+            acc = apply_feature_diff(acc, row[1] + j, row[0] + j);
+            row += 2;
+        }
+        else if (row != added)
+            acc = apply_feature_single<-1>(j, acc, *row++ + j);
+
+        ROLLED_FOR (; row != addedPairs; row += 2)
+            acc = apply_feature_pair<+1>(acc, row[0] + j, row[1] + j);
+
+        if (row != end)
+            acc = apply_feature_single<+1>(j, acc, *row + j);
+#else
+        for (; row != added; ++row)
+            acc = apply_feature_single<-1>(j, acc, *row + j);
+        for (; row != end; ++row)
+            acc = apply_feature_single<+1>(j, acc, *row + j);
+#endif
+
+        store_tile(j, to, acc);
     }
 }
 
-void apply_combined(Color                     perspective,
-                    const FeatureTransformer& featureTransformer,
-                    const AccumulatorState&   from,
-                    AccumulatorState&         to,
-                    SF_CHANGED_PARAMS,
-                    const WeightType*         psqWeights) {
-    SF_CHANGED_UNPACK
-
-    assert(psqRemoved.size() == 1 || psqRemoved.size() == 2);
-    assert(psqAdded.size() == 1 || psqAdded.size() == 2);
-
-    // Dispatch once; feature counts and row addresses stay fixed across tiles.
-    if (psqRemoved.size() == 1)
-    {
-        if (psqAdded.size() == 1)
-            apply_combined<1, 1>(perspective, featureTransformer, from, to, SF_CHANGED_ARGS,
-                                 psqWeights);
-        else
-            apply_combined<1, 2>(perspective, featureTransformer, from, to, SF_CHANGED_ARGS,
-                                 psqWeights);
-    }
-    else
-    {
-        if (psqAdded.size() == 1)
-            apply_combined<2, 1>(perspective, featureTransformer, from, to, SF_CHANGED_ARGS,
-                                 psqWeights);
-        else
-            apply_combined<2, 2>(perspective, featureTransformer, from, to, SF_CHANGED_ARGS,
-                                 psqWeights);
-    }
-}
-
-sf_always_inline void prefetch_psq_rows(const WeightType*               psqWeights,
-                                        const PSQFeatureSet::IndexList& added) {
-    for (const auto index : added)
-        prefetch_row(psqWeights, index, Dimensions);
+// acc += added - removed
+void exchange_psq(i16* acc, const i16* removed, const i16* added) {
+    for (IndexType j = 0; j < Dimensions; ++j)
+        acc[j] = i16(acc[j] + added[j] - removed[j]);
 }
 
 template<bool Forward>
-SF_INCREMENTAL_INLINE void update_accumulator_incremental(Color                     perspective,
-                                                     const FeatureTransformer& featureTransformer,
-                                                     const Square              ksq,
-                                                     int                       psqBlock,
-                                                     AccumulatorState&         target_state,
-                                                     const AccumulatorState&   computed) {
+void update_accumulator_incremental(Color                     perspective,
+                                    const FeatureTransformer& featureTransformer,
+                                    const Square              ksq,
+                                    int                       psqBlock,
+                                    AccumulatorState&         target_state,
+                                    const AccumulatorState&   computed) {
 
     assert(computed.computed[perspective]);
     assert(!target_state.computed[perspective]);
 
-    // The size must be enough to contain the largest possible update.
-    // That might depend on the feature set and generally relies on the
-    // feature set's update cost calculation to be correct and never allow
-    // updates with more added/removed features than MaxActiveDimensions.
-    SF_CHANGED_DECL
+    const Dirties& dirties    = Forward ? target_state : computed;
+    const auto*    psqWeights = featureTransformer.psq_weights(psqBlock);
+    const auto*    thrWeights = featureTransformer.threatAndPpWeights.data();
 
-    const auto& dirtyPiece     = Forward ? target_state.dirtyPiece : computed.dirtyPiece;
-    const auto& dirtyThreats   = Forward ? target_state.dirtyThreats : computed.dirtyThreats;
-    const auto& dirtyPawnPairs = Forward ? target_state.dirtyPawnPairs : computed.dirtyPawnPairs;
+    RowLists lists;
+    PSQFeatureSet::list_changed_rows(perspective, ksq, dirties.dirtyPiece, psqWeights, lists,
+                                     !Forward);
+    ThreatFeatureSet::list_changed_rows(perspective, ksq, dirties.dirtyThreats, thrWeights, lists,
+                                        !Forward);
+    PairFeatureSet::list_changed_rows(perspective, ksq, dirties.dirtyPawnPairs, thrWeights, lists,
+                                      !Forward);
 
-    const auto* psqWeights = featureTransformer.psq_weights(psqBlock);
-
-    // Used solely for prefetching
-    const auto* threatPpBase = &featureTransformer.threatAndPpWeights[0];
-    IndexType   pfStride     = FeatureTransformer::OutputDimensions;
-
-    if constexpr (Forward)
-    {
-        PSQFeatureSet::append_changed_indices(perspective, ksq, dirtyPiece, psqRemoved, psqAdded);
-        prefetch_row(psqWeights, psqAdded[0], Dimensions);
-        ThreatFeatureSet::append_changed_indices(perspective, ksq, dirtyThreats, thrRemoved,
-                                                 thrAdded, threatPpBase, pfStride);
-        PairFeatureSet::append_changed_indices(perspective, ksq, dirtyPawnPairs, thrRemoved,
-                                               thrAdded, threatPpBase, pfStride);
-    }
-    else
-    {
-        PSQFeatureSet::append_changed_indices(perspective, ksq, dirtyPiece, psqAdded, psqRemoved);
-        prefetch_row(psqWeights, psqAdded[0], Dimensions);
-        ThreatFeatureSet::append_changed_indices(perspective, ksq, dirtyThreats, thrAdded,
-                                                 thrRemoved, threatPpBase, pfStride);
-        PairFeatureSet::append_changed_indices(perspective, ksq, dirtyPawnPairs, thrAdded,
-                                               thrRemoved, threatPpBase, pfStride);
-    }
-
-    apply_combined(perspective, featureTransformer, computed, target_state, SF_CHANGED_ARGS,
-                   psqWeights);
+    update_accumulator(computed.accumulation[perspective].data(),
+                       target_state.accumulation[perspective].data(), lists);
 
     target_state.computed[perspective] = true;
 }
@@ -999,48 +759,26 @@ void update_accumulator_incremental_both(const FeatureTransformer& featureTransf
     assert(!target_state.computed[WHITE]);
     assert(!target_state.computed[BLACK]);
 
-    SF_CHANGED_DECL_BOTH
+    const auto* thrWeights = featureTransformer.threatAndPpWeights.data();
+    RowLists    white, black;
 
-    const auto* white_psq_weights = featureTransformer.psq_weights(whiteBlock);
-    const auto* black_psq_weights = featureTransformer.psq_weights(blackBlock);
-    const auto* threat_pp_base    = &featureTransformer.threatAndPpWeights[0];
-    const auto  pf_stride         = FeatureTransformer::OutputDimensions;
+    PSQFeatureSet::list_changed_rows(WHITE, white_ksq, target_state.dirtyPiece,
+                                     featureTransformer.psq_weights(whiteBlock), white, false);
+    PSQFeatureSet::list_changed_rows(BLACK, black_ksq, target_state.dirtyPiece,
+                                     featureTransformer.psq_weights(blackBlock), black, false);
+    ThreatFeatureSet::list_changed_rows_both(white_ksq, black_ksq, target_state.dirtyThreats,
+                                             thrWeights, white, black);
+    PairFeatureSet::list_changed_rows_both(white_ksq, black_ksq, target_state.dirtyPawnPairs,
+                                           thrWeights, white, black);
 
-    PSQFeatureSet::append_changed_indices(WHITE, white_ksq, target_state.dirtyPiece,
-                                          SF_PSQ_REMOVED(WHITE), SF_PSQ_ADDED(WHITE));
-    PSQFeatureSet::append_changed_indices(BLACK, black_ksq, target_state.dirtyPiece,
-                                          SF_PSQ_REMOVED(BLACK), SF_PSQ_ADDED(BLACK));
-    prefetch_row(white_psq_weights, SF_PSQ_ADDED(WHITE)[0], Dimensions);
-    prefetch_row(black_psq_weights, SF_PSQ_ADDED(BLACK)[0], Dimensions);
-
-    ThreatFeatureSet::append_changed_indices_both(
-      white_ksq, black_ksq, target_state.dirtyThreats, SF_THR_REMOVED(WHITE),
-      SF_THR_ADDED(WHITE), SF_THR_REMOVED(BLACK), SF_THR_ADDED(BLACK), threat_pp_base, pf_stride);
-    PairFeatureSet::append_changed_indices_both(
-      white_ksq, black_ksq, target_state.dirtyPawnPairs, SF_THR_REMOVED(WHITE),
-      SF_THR_ADDED(WHITE), SF_THR_REMOVED(BLACK), SF_THR_ADDED(BLACK), threat_pp_base, pf_stride);
-
-    apply_combined(WHITE, featureTransformer, computed, target_state, SF_CHANGED_ARGS_BOTH(WHITE),
-                   white_psq_weights);
-    apply_combined(BLACK, featureTransformer, computed, target_state, SF_CHANGED_ARGS_BOTH(BLACK),
-                   black_psq_weights);
+    update_accumulator(computed.accumulation[WHITE].data(), target_state.accumulation[WHITE].data(),
+                       white);
+    update_accumulator(computed.accumulation[BLACK].data(), target_state.accumulation[BLACK].data(),
+                       black);
 
     target_state.computed[WHITE] = true;
     target_state.computed[BLACK] = true;
 }
-
-// Two definitions need them and nothing below does, so they do not outlive the two updaters
-// they spell.
-#undef SF_CHANGED_PARAMS
-#undef SF_CHANGED_UNPACK
-#undef SF_CHANGED_DECL
-#undef SF_CHANGED_ARGS
-#undef SF_CHANGED_DECL_BOTH
-#undef SF_PSQ_REMOVED
-#undef SF_PSQ_ADDED
-#undef SF_THR_REMOVED
-#undef SF_THR_ADDED
-#undef SF_CHANGED_ARGS_BOTH
 
 Bitboard get_changed_pieces(const std::array<Piece, SQUARE_NB>& oldPieces,
                             const std::array<Piece, SQUARE_NB>& newPieces) {
@@ -1145,38 +883,53 @@ Bitboard get_changed_pieces(const std::array<Piece, SQUARE_NB>& oldPieces,
 #endif
 }
 
-// Append the PSQ feature indices that differ between two piece arrays, given
-// the bitboards of the pieces present before and after the change.
-sf_always_inline void append_changed_psq_indices(Color                               perspective,
-                                                 Square                              ksq,
-                                                 const std::array<Piece, SQUARE_NB>& oldPieces,
-                                                 Bitboard                            oldBB,
-                                                 const std::array<Piece, SQUARE_NB>& newPieces,
-                                                 Bitboard                            newBB,
-                                                 PSQFeatureSet::IndexList&           removed,
-                                                 PSQFeatureSet::IndexList&           added) {
-    const Bitboard changedBB = get_changed_pieces(oldPieces, newPieces);
-    const Bitboard removedBB = changedBB & oldBB;
-    const Bitboard addedBB   = changedBB & newBB;
+// Brings an entry of the cache up to date with a board
+void update_cache_entry(AccumulatorCaches::Entry&           entry,
+                        Color                               perspective,
+                        Square                              ksq,
+                        const std::array<Piece, SQUARE_NB>& pieces,
+                        Bitboard                            pieceBB,
+                        const WeightType*                   weights) {
+    const Bitboard changedBB = get_changed_pieces(entry.pieces, pieces);
+    if (!changedBB)
+        return;
+
+    const Bitboard removedBB = changedBB & entry.pieceBB;
+    const Bitboard addedBB   = changedBB & pieceBB;
+    RowLists       lists;
 
 #if defined(USE_AVX512ICL)
-    PSQFeatureSet::write_indices(oldPieces, newPieces, removedBB, addedBB, perspective, ksq,
+    PSQFeatureSet::IndexList removed, added;
+    PSQFeatureSet::write_indices(entry.pieces, pieces, removedBB, addedBB, perspective, ksq,
                                  removed, added);
+
+    for (const auto index : removed)
+        lists.push_changed(weights, index, false);
+    for (const auto index : added)
+        lists.push_changed(weights, index, true);
 #else
-    Bitboard r = removedBB;
-    while (r)
+    const auto push = [&](Square sq, Piece pc, bool add) {
+        const auto index = PSQFeatureSet::make_index(perspective, sq, pc, ksq);
+        lists.push_changed(weights, index, add);
+    };
+
+    for (Bitboard r = removedBB; r;)
     {
         const Square sq = pop_lsb(r);
-        removed.push_back(PSQFeatureSet::make_index(perspective, sq, oldPieces[sq], ksq));
+        push(sq, entry.pieces[sq], false);
     }
 
-    Bitboard a = addedBB;
-    while (a)
+    for (Bitboard a = addedBB; a;)
     {
         const Square sq = pop_lsb(a);
-        added.push_back(PSQFeatureSet::make_index(perspective, sq, newPieces[sq], ksq));
+        push(sq, pieces[sq], true);
     }
 #endif
+
+    update_accumulator(entry.accumulation.data(), entry.accumulation.data(), lists);
+
+    entry.pieces  = pieces;
+    entry.pieceBB = pieceBB;
 }
 
 void undo_dirty_piece(const DirtyPiece&             dirtyPiece,
@@ -1212,37 +965,21 @@ void update_accumulator_refresh_cache(Color                     perspective,
                                       AccumulatorState&         accumulator,
                                       AccumulatorCaches&        cache) {
 
-    const int                psqBlock   = PSQFeatureSet::block(pos, perspective);
-    const Square             ksq        = pos.square<KING>(perspective);
-    auto&                    entry      = cache[psqBlock][ksq][perspective];
-    const auto*              psqWeights = featureTransformer.psq_weights(psqBlock);
-    PSQFeatureSet::IndexList removed, added;
+    const int    psqBlock   = PSQFeatureSet::block(pos, perspective);
+    const Square ksq        = pos.square<KING>(perspective);
+    auto&        entry      = cache[psqBlock][ksq][perspective];
+    const auto*  thrWeights = featureTransformer.threatAndPpWeights.data();
 
-    append_changed_psq_indices(perspective, ksq, entry.pieces, entry.pieceBB, pos.piece_array(),
-                               pos.pieces(), removed, added);
-    prefetch_psq_rows(psqWeights, added);
+    update_cache_entry(entry, perspective, ksq, pos.piece_array(), pos.pieces(),
+                       featureTransformer.psq_weights(psqBlock));
 
-    entry.pieceBB = pos.pieces();
-    entry.pieces  = pos.piece_array();
-
-    ThreatFeatureSet::IndexList active;
-    ThreatFeatureSet::append_active_indices(perspective, pos, active);
-    PairFeatureSet::append_active_indices(perspective, pos, active);
+    RowLists lists;
+    ThreatFeatureSet::list_active_rows(perspective, pos, thrWeights, lists);
+    PairFeatureSet::list_active_rows(perspective, pos, thrWeights, lists);
+    update_accumulator(entry.accumulation.data(), accumulator.accumulation[perspective].data(),
+                       lists);
 
     accumulator.computed[perspective] = true;
-
-    for (IndexType j = 0; j < Dimensions; increment_index(j))
-    {
-        Tile acc = load_tile(j, entry.accumulation.data());
-
-        acc = apply_psq_features(j, acc, removed, added, featureTransformer, psqWeights);
-
-        store_tile(j, &entry.accumulation[0], acc);
-
-        acc = apply_threat_features<+1>(j, acc, active, featureTransformer);
-
-        store_tile(j, accumulator.accumulation[perspective].data(), acc);
-    }
 }
 
 }
@@ -1294,71 +1031,29 @@ bool AccumulatorStack::try_hybrid_update(Color                     perspective,
     Bitboard previousPieceBB = pieceBB;
     undo_dirty_piece(dirtyPiece, previousPieces, previousPieceBB);
 
-    auto&       oldEntry      = cache[oldBlock][oldKsq][perspective];
-    auto&       newEntry      = cache[psqBlock][ksq][perspective];
-    const auto* oldPsqWeights = featureTransformer.psq_weights(oldBlock);
-    const auto* psqWeights    = featureTransformer.psq_weights(psqBlock);
+    auto& oldEntry = cache[oldBlock][oldKsq][perspective];
+    auto& newEntry = cache[psqBlock][ksq][perspective];
 
-    // "Remove" means we need to remove them from the cache entry,
-    // "Add" means add them to the entry to get the accumulator we want
-    PSQFeatureSet::IndexList oldRemove, oldAdd, newRemove, newAdd;
+    update_cache_entry(oldEntry, perspective, oldKsq, previousPieces, previousPieceBB,
+                       featureTransformer.psq_weights(oldBlock));
+    update_cache_entry(newEntry, perspective, ksq, pieces, pieceBB,
+                       featureTransformer.psq_weights(psqBlock));
 
-    append_changed_psq_indices(perspective, oldKsq, oldEntry.pieces, oldEntry.pieceBB,
-                               previousPieces, previousPieceBB, oldRemove, oldAdd);
-    append_changed_psq_indices(perspective, ksq, newEntry.pieces, newEntry.pieceBB, pieces, pieceBB,
-                               newRemove, newAdd);
-    prefetch_psq_rows(oldPsqWeights, oldAdd);
-    prefetch_psq_rows(psqWeights, newAdd);
+    // Changing the threats and pp features of the old accumulator gives all the threats and pp
+    // weights that we need
+    const auto* thrWeights = featureTransformer.threatAndPpWeights.data();
+    auto&       toAcc      = target.accumulation[perspective];
 
-    if (oldRemove.size() + oldAdd.size() > 0)
-    {
-        for (IndexType j = 0; j < Dimensions; increment_index(j))
-        {
-            Tile acc = load_tile(j, oldEntry.accumulation.data());
+    RowLists lists;
+    ThreatFeatureSet::list_changed_rows(perspective, ksq, target.dirtyThreats, thrWeights, lists,
+                                        false);
+    PairFeatureSet::list_changed_rows(perspective, ksq, target.dirtyPawnPairs, thrWeights, lists,
+                                      false);
+    update_accumulator(accumulators[idx - 1].accumulation[perspective].data(), toAcc.data(), lists);
 
-            acc = apply_psq_features(j, acc, oldRemove, oldAdd, featureTransformer, oldPsqWeights);
-
-            store_tile(j, oldEntry.accumulation.data(), acc);
-        }
-
-        oldEntry.pieces  = previousPieces;
-        oldEntry.pieceBB = previousPieceBB;
-    }
-
-    ThreatFeatureSet::IndexList thrRemoved, thrAdded;  // also contain pp indices
-    const auto*                 threatPpBase = &featureTransformer.threatAndPpWeights[0];
-    IndexType                   pfStride     = FeatureTransformer::OutputDimensions;
-    ThreatFeatureSet::append_changed_indices(perspective, ksq, target.dirtyThreats, thrRemoved,
-                                             thrAdded, threatPpBase, pfStride);
-    PairFeatureSet::append_changed_indices(perspective, ksq, target.dirtyPawnPairs, thrRemoved,
-                                           thrAdded, threatPpBase, pfStride);
-
-    const auto& fromAcc = accumulators[idx - 1].accumulation[perspective];
-    auto&       toAcc   = target.accumulation[perspective];
-
-    for (IndexType j = 0; j < Dimensions; increment_index(j))
-    {
-        Tile acc = load_tile(j, newEntry.accumulation.data());
-
-        acc = apply_psq_features(j, acc, newRemove, newAdd, featureTransformer, psqWeights);
-
-        store_tile(j, newEntry.accumulation.data(), acc);
-
-        // adding the old accumulator adds (most of) the threats and pp weights that we need
-        acc = apply<+1>(j, acc, &fromAcc[j]);
-        // But we have added a whole bunch of psq weights for the wrong king bucket or
-        // block which we need to remove
-        // by removing the cached psq accumulation for the old king position and block
-        acc = apply<-1>(j, acc, &oldEntry.accumulation[j]);
-
-        acc = apply_threat_features<-1>(j, acc, thrRemoved, featureTransformer);
-        acc = apply_threat_features<+1>(j, acc, thrAdded, featureTransformer);
-
-        store_tile(j, toAcc.data(), acc);
-    }
-
-    newEntry.pieces  = pieces;
-    newEntry.pieceBB = pieceBB;
+    // But it has a whole bunch of psq weights for the wrong king bucket or block, which we need to
+    // replace, with the help of the cached psq accumulations of both
+    exchange_psq(toAcc.data(), oldEntry.accumulation.data(), newEntry.accumulation.data());
 
     target.computed[perspective] = true;
 
