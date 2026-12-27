@@ -130,6 +130,10 @@ jobs:
       - name: Bench anchor
         run: ./tests/anchor.sh
 
+      # Reads the same record for its form: the subject, the widths, the footers.
+      - name: Commit messages
+        run: python3 tests/commitlint.py
+
       # Reads the same record against upstream's: every commit up to the pin is
       # here, once and in order. Needs upstream's master, fetched above.
       - name: Upstream sync status

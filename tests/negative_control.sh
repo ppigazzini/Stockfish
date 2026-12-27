@@ -1529,6 +1529,50 @@ if selected anchor-lane; then
     done
 fi
 
+row commitlint static
+if selected commitlint; then
+    # A message is not a file of the tree, so each one is handed to the gate as
+    # the commit-msg hook hands it one. One mistake a message: a rule that finds
+    # nothing lets its own through and no other rule covers for it.
+    echo "negative-control: commitlint  -- one message for each rule it breaks"
+    body=$'\n\nWhy, and the gate.\n'
+    x69=$(printf 'x%.0s' {1..69})
+    messages=(
+        "speed(engine): prefetch the entry$body"
+        "Fix the clock$body"
+        "fix(engine): Stop the clock$body"
+        "fix(engine): stop the clock.$body"
+        "sync(engine): stop the clock$body"
+        "ci: $x69$body"
+        $'fix(engine): stop the clock\n'
+        $'fix(engine): stop the clock\nWhy.\n'
+        $'fix: stop the clock\n\nWhy '"${x69:0:35} ${x69:0:41}"$'\n'
+        "fix(engine): stop the clock$body"$'\nSigned-off-by: A <a@example.org>\n'
+        "fix(engine): stop the clock$body"$'\nCo-authored-by: T <noreply@example.org>\n'
+        "fix(engine): stop the clock$body"$'\nGenerated with [T](https://example.org)\n'
+    )
+    missed=0
+    for m in "${messages[@]}"; do
+        printf '%s' "$m" > "$BACKUP/message"
+        if ! goes_red python3 tests/commitlint.py "$BACKUP/message"; then
+            echo "  NOT DETECTED -- ${m%%$'\n'*}"; missed=1
+        fi
+    done
+    # And a right one passes, a person beside it and a line no wrapping shortens.
+    printf '%s\n' "sync(engine): stop the clock (a7af0dc93)" "" "https://example.org/$x69" "" \
+        'Bench: 2884956' 'Co-authored-by: A <1+a@users.noreply.github.com>' > "$BACKUP/message"
+    if ! python3 tests/commitlint.py "$BACKUP/message" >/dev/null 2>&1; then
+        echo "  NOT DETECTED -- a right message read as a finding"; missed=1
+    fi
+    if [ "$missed" = 1 ]; then
+        FAIL=$((FAIL+1))
+    else
+        echo "  ok, red (1)"; PASS=$((PASS+1))
+    fi
+    rm -f "$BACKUP/message"
+    restore
+fi
+
 row syncstatus static
 if selected syncstatus; then
     # A sync commit cannot be planted, a pin can: one back, the branch carries a

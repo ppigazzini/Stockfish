@@ -4,6 +4,11 @@
 # Install once with `pre-commit install`; run everything with
 # `pre-commit run --all-files`. CI does not run these -- the workflows' own gates
 # stay the authority; this catches the same classes before the commit exists.
+#
+# `pre-commit install` sets up the message hook as well, and a hook that names no
+# stage reads the staged files only.
+default_install_hook_types: [pre-commit, commit-msg]
+default_stages: [pre-commit]
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -102,3 +107,10 @@ repos:
         language: system
         files: '^src/.*\.(cpp|h)$|^tests/depcheck.*\.baseline$'
         pass_filenames: false
+      # The message has a form as the files do (AGENTS.md, "Commits"), and it is
+      # cheapest to mend before the commit has a hash.
+      - id: commit-lint
+        name: tests/commitlint.py
+        entry: python3 tests/commitlint.py
+        language: system
+        stages: [commit-msg]

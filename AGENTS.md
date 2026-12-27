@@ -275,6 +275,8 @@ change is not confined to one. A breaking change to a UCI option or an exported 
 Body wrapped at 80, carrying the evidence: gate output and exit code, not "should work". A
 change that moves the bench signature must say what moved it and carry the new `Bench:`.
 
+`tests/commitlint.py` holds the form: the commit-msg hook runs it, and so does `docs.yml`.
+
 **Write the body to the rules in [docs/writing.md](docs/writing.md).** A commit message is
 the one surface where history is the subject rather than the contamination, and that licence
 covers the change -- not the prose. No capitalised shouting to mark a section, no paragraph

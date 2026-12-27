@@ -308,6 +308,7 @@ git log -n 200 --format='%b' master | grep -c '^closes https://github.com/'
 |---|---|---|
 | `tests/docslint.sh` | the mechanical half of documentation rot: links, named paths, a pinned signature, an undiscoverable gate, a pointer into the working area, and the three lists it welds | this page |
 | `tests/anchor.sh` | the commit record carries a `Bench:` a lane can read, and carries nothing else that looks like one | this page |
+| `tests/commitlint.py` | the form of a commit message: a type, a lower-case description with no full stop, the widths, no footer naming a non-author | this page |
 | `tests/devcite.sh` | citations into the untracked working area resolve, and the rebase-fragile ones carry their subject | this page |
 | `tests/site.py` | the site's `llms.txt` sections list the nav's pages in its order, each with its index-table Owns cell, and the nav lists every page | this page |
 
@@ -411,6 +412,29 @@ The offender half cannot be driven from the tree -- `tests/negative_control.sh` 
 restores them, and a commit body is neither -- so `ANCHOR_EXTRA_BODY` names a file the body scan
 reads as one more commit. It can only ADD an offender, never drop one, so it cannot be used to
 quiet the gate.
+
+### `tests/commitlint.py`
+
+```sh
+python3 tests/commitlint.py FILE   # one message, as the commit-msg hook hands it
+python3 tests/commitlint.py        # every message from the commit that added the script on
+```
+
+The mechanical half of the "Commits" section of [`AGENTS.md`](../AGENTS.md): a type that section
+lists, a description in lower case with no full stop, a subject of 72 characters, a blank line, a
+body wrapped at 80, and the upstream SHA at the end of a `sync` subject. Of the `-by:` footers it
+takes `Co-authored-by:` alone, and only for a person. A line passes at any width when it holds a
+word too long for a line of its own, such as an address.
+
+`pre-commit install` sets up the hook, which lets a `fixup!` commit through; the lane does not,
+since such a commit is folded into the one it names before a push. A merge and a commit by a bot
+are not read. Dispatched by `docs.yml`, whose checkout has the history.
+
+**It asks git which commit added it and starts there.** This branch is amended and pushed again,
+so a SHA written into a gate would name nothing after the next rewrite.
+
+**What it cannot see**: whether the body carries evidence, whether the evidence is true, and
+whether the commit is one logical change.
 
 ### `tests/devcite.sh`
 

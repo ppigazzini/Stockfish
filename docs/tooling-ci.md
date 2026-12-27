@@ -51,6 +51,7 @@ subject it holds.
 | "the citations resolve" | `tests/devcite.sh` | whether the SHA names the commit the sentence means | [writing.md](writing.md) |
 | "the actions are pinned" | `tests/actionpins.sh`, `gh actions-lock --verify` | whether a pin is the latest release -- Dependabot proposes it, never gated | this page |
 | "the commit record is readable by a lane" | `tests/anchor.sh` | bodies a shallow clone did not fetch | [writing.md](writing.md) |
+| "the commit messages keep the form" | `tests/commitlint.py` | whether the evidence in one is true, or enough | [writing.md](writing.md) |
 | "every upstream commit up to the pin is here" | `tests/syncstatus.sh` | whether one was carried well, or its refusal is right | this page |
 | "the gate scripts are sound shell" | `tests/shellcheck.sh` | whether a gate checks the thing it claims to | this page |
 
@@ -455,7 +456,9 @@ pre-commit run --all-files        # everything, now
 
 `.pre-commit-config.yaml` runs file hygiene, `ruff` (lint and format), `ty`, `make format`, and
 four of the static gates above -- `docslint.sh`, `lanecheck.sh`, `shellcheck.sh` and
-`depcheck.sh`, each on the file globs its subject lives under. **CI does not run these.** The
+`depcheck.sh`, each on the file globs its subject lives under. `commitlint.py` is the commit-msg
+hook, which a clone that installed the hooks before it was added gets by `pre-commit install`
+again. **CI does not run these.** The
 workflows stay the authority; this catches the same classes before the commit exists, which is
 the only difference that matters when a gate takes seconds.
 
@@ -510,7 +513,7 @@ the honest entry for every one that builds, publishes or re-runs rather than che
 | `perfbudget.yml` | `perfbudget.sh` at two tiers, base against head, then `textequal.sh` as `continue-on-error` -- the codegen comparison informs, it does not block |
 | `golden.yml` | `optiondefaults.sh`, then `golden.sh` against the corpora `tbfetch.sh --men 4` and `--men 5` fetch, the second best effort, then `liveness.sh` |
 | `controls.yml` | weekly: the rows of `negative_control.sh` that build the engine, over the corpora `tbfetch.sh` writes; the `iwyu` row is the one it lets skip |
-| `docs.yml` | `docslint.sh`, `lanecheck.sh`, `shellcheck.sh`, `buildcoverage.sh`, `depcheck.sh`, `actionpins.sh` and `gh actions-lock --verify`, `anchor.sh`, `syncstatus.sh`, then `linkcheck.sh` and `enginelink.sh` |
+| `docs.yml` | `docslint.sh`, `lanecheck.sh`, `shellcheck.sh`, `buildcoverage.sh`, `depcheck.sh`, `actionpins.sh` and `gh actions-lock --verify`, `anchor.sh`, `commitlint.py`, `syncstatus.sh`, then `linkcheck.sh` and `enginelink.sh` |
 | `fuzz.yml` | nightly: all four `fuzz.py` harnesses -- `uci`, `tb`, `net`, `shm` -- one job each, then `fuzzsearch.sh`, over the corpus `tbfetch.sh` writes |
 | `platformbattery.yml` | the functional battery on Linux arm64 and Windows arm64: `signature.sh` and `uci_driver.py` on both, `instrumented.py` and `malformed.sh` on Linux only, over the corpus `tbfetch.sh` writes |
 | `site.yml` | **the documentation site**, on a push to `refish` or `github_ci`: `site.py` refuses an `llms.txt` manifest apart from the nav or the index table and writes `site-src/`, then `zensical build --strict` builds it, failing on a dead link, a missing anchor or a page off the nav; a push to `refish` deploys it to GitHub Pages ([writing.md](writing.md)) |
@@ -648,7 +651,7 @@ flowchart LR
     WK(["weekly cron"]) --> CT["controls.yml"]
     CT --> G10["negative_control.sh<br/>(the rows that build)"]
     T --> G1["signature.sh<br/>perft.sh<br/>reprosearch.sh"]
-    D --> G5["docslint.sh<br/>lanecheck.sh<br/>shellcheck.sh<br/>buildcoverage.sh<br/>depcheck.sh<br/>actionpins.sh<br/>anchor.sh<br/>syncstatus.sh<br/>linkcheck.sh<br/>enginelink.sh"]
+    D --> G5["docslint.sh<br/>lanecheck.sh<br/>shellcheck.sh<br/>buildcoverage.sh<br/>depcheck.sh<br/>actionpins.sh<br/>anchor.sh<br/>commitlint.py<br/>syncstatus.sh<br/>linkcheck.sh<br/>enginelink.sh"]
     GO --> G6["optiondefaults.sh<br/>golden.sh<br/>liveness.sh"]
     FZ --> G7["fuzz.py (uci, tb, net, shm)<br/>fuzzsearch.sh"]
     SAN --> G3["instrumented.py<br/>malformed.sh<br/>tbpv.py"]
